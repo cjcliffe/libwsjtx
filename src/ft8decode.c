@@ -606,6 +606,8 @@ static int ft8_osd(wsjtx_ft8decode_t *d, const float *llr, int k,
     float dminl;
     int i, j;
 
+    if (k < 77 || k > FT8D_K)
+        return 0;
     ft8_gen_fill(d, k);
     for (i = 0; i < FT8D_N; i++) {
         apmaskr[i] = apmask ? apmask[i] : 0;

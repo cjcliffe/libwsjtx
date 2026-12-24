@@ -15,8 +15,8 @@ wsjtx_ft8decode_t *wsjtx_ft8decode_alloc(void);
 void wsjtx_ft8decode_free(wsjtx_ft8decode_t *d);
 
 /** Decode 174 LLRs (positive favors bit 1). keff selects
- *  the OSD generator rows (77, 84, or 91); other values
- *  return -1. maxosd below zero runs BP only, zero runs
+ *  the OSD generator rows (77 to 91); other values return
+ *  -1. maxosd below zero runs BP only, zero runs
  *  one OSD pass on the channel LLRs, and above zero runs
  *  up to three OSD passes on saved BP outputs. norder
  *  sets the OSD depth (0-3). apmask marks pinned bits and
