@@ -1,7 +1,7 @@
 # libwsjtx
 
 A cross-platform plain-C library port of the digital-mode modems from
-[WSJT-X](https://wsjt.sourceforge.io/) (weak-signal communication by K1JT,
+[WSJT-X](https://wsjtx.github.io/) (weak-signal communication by K1JT,
 G4WJS, K9AN, and the WSJT development team). Unofficial port: the goal is to
 keep behavior true to the original authors' intent while making the decoders
 easy to embed in new radio projects, including resource-constrained and
