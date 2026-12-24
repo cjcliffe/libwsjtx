@@ -116,6 +116,18 @@ static void render(const char *name)
     else if (strcmp(name, "30b") == 0)
         wsjtx_synth_q65(tones_a, 30, 2, 1500.0f, -10.0f, 0.0f, 0.0f,
             0, 5150u, pcm);
+    else if (strcmp(name, "30c") == 0)
+        wsjtx_synth_q65(tones_a, 30, 4, 1500.0f, -10.0f, 0.0f, 0.0f,
+            0, 5151u, pcm);
+    else if (strcmp(name, "30d") == 0)
+        wsjtx_synth_q65(tones_a, 30, 8, 1500.0f, -10.0f, 0.0f, 0.0f,
+            0, 5152u, pcm);
+    else if (strcmp(name, "dual2") == 0)
+        wsjtx_synth_q65mix(tones_a, 1500.0f, -10.0f, tones_a,
+            2300.0f, -12.0f, 30, 1, 31338u, pcm);
+    else if (strcmp(name, "dual3") == 0)
+        wsjtx_synth_q65mix(tones_a, 1500.0f, -10.0f, tones_a,
+            1600.0f, -12.0f, 30, 1, 31339u, pcm);
     else if (strcmp(name, "60a") == 0)
         wsjtx_synth_q65(tones_a, 60, 1, 1500.0f, -10.0f, 0.0f, 0.0f,
             0, 9000u, pcm);
@@ -457,6 +469,14 @@ int main(void)
         PROB_REL);
     d_case("30b", s, d, jc, 30, 1, 2, 3600, &q65decode_30b, 1,
         PROB_REL);
+    d_case("30c", s, d, jc, 30, 2, 4, 3600, &q65decode_30c, 1,
+        PROB_REL);
+    d_case("30d", s, d, jc, 30, 3, 8, 3600, &q65decode_30d, 1,
+        PROB_REL);
+    d_case("dual2", s, d, jc, 30, 0, 1, 3600, &q65decode_dual2, 1,
+        PROB_REL);
+    d_case("dual3", s, d, jc, 30, 0, 1, 3600, &q65decode_dual3, 1,
+        PROB_REL);
     d_case("60a", s, d, jc, 60, 0, 1, 7200, &q65decode_60a, 1,
         PROB_REL);
     d_case("noise", s, d, jc, 30, 0, 1, 3600, &q65decode_noise, 0,
@@ -472,6 +492,10 @@ int main(void)
         &q65decode_30a_n, &q65decode_sw_30a_n);
     i_case("i30b", "30b", s, d, 30, 1, 2, 3600, &q65decode_30b,
         &q65decode_sw_30b);
+    i_case("i30c", "30c", s, d, 30, 2, 4, 3600, &q65decode_30c,
+        &q65decode_sw_30c);
+    i_case("i30d", "30d", s, d, 30, 3, 8, 3600, &q65decode_30d,
+        &q65decode_sw_30d);
 
     bz_case();
 

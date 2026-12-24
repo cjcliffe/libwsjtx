@@ -449,6 +449,18 @@ int main(void)
     wsjtx_synth_q65(tones_a, 30, 2, 1500.0f, -10.0f, 0.0f, 0.0f, 0,
         5150u, pcm);
     m_case("30b", s, 30, 2, 0.0f, 0, &q65sync_c30b);
+    wsjtx_synth_q65(tones_a, 30, 4, 1500.0f, -10.0f, 0.0f, 0.0f, 0,
+        5151u, pcm);
+    m_case("30c", s, 30, 4, 0.0f, 0, &q65sync_c30c);
+    wsjtx_synth_q65(tones_a, 30, 8, 1500.0f, -10.0f, 0.0f, 0.0f, 0,
+        5152u, pcm);
+    m_case("30d", s, 30, 8, 0.0f, 0, &q65sync_c30d);
+    wsjtx_synth_q65mix(tones_a, 1500.0f, -10.0f, tones_a, 2300.0f,
+        -12.0f, 30, 1, 31338u, pcm);
+    m_case("dual2", s, 30, 1, 0.0f, 0, &q65sync_dual2);
+    wsjtx_synth_q65mix(tones_a, 1500.0f, -10.0f, tones_a, 1600.0f,
+        -12.0f, 30, 1, 31339u, pcm);
+    m_case("dual3", s, 30, 1, 0.0f, 0, &q65sync_dual3);
     wsjtx_synth_q65(tones_a, 60, 1, 1500.0f, -10.0f, 0.0f, 0.0f, 0,
         9000u, pcm);
     m_case("60a", s, 60, 1, 0.0f, 0, &q65sync_c60a);
