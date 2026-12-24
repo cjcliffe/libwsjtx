@@ -59,6 +59,7 @@ add_library(wsjtx STATIC
     src/jt77code.c
     src/q65code.c
     src/q65sync.c
+    src/q65decode.c
 )
 target_include_directories(wsjtx PUBLIC
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
