@@ -18,6 +18,14 @@ add_library(kissfft STATIC
     external/kissfft/kiss_fftr.c
 )
 target_include_directories(kissfft PUBLIC external/kissfft)
+
+add_library(rscode STATIC
+    external/rscode/init_rs.c
+    external/rscode/encode_rs.c
+    external/rscode/decode_rs.c
+)
+target_include_directories(rscode PUBLIC external/rscode)
+target_compile_definitions(rscode PRIVATE BIGSYM)
 if(MSVC)
     # Vendored code builds at default warning level; silence its known conversion warning.
     target_compile_options(kissfft PRIVATE /wd4267)
@@ -28,12 +36,13 @@ add_library(wsjtx STATIC
     src/fft.c
     src/window.c
     src/resample.c
+    src/jt65code.c
 )
 target_include_directories(wsjtx PUBLIC
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
     $<INSTALL_INTERFACE:include>
 )
-target_link_libraries(wsjtx PRIVATE kissfft)
+target_link_libraries(wsjtx PRIVATE kissfft rscode)
 if(UNIX)
     target_link_libraries(wsjtx PUBLIC m)
 endif()

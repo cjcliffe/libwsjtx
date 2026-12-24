@@ -1,0 +1,7 @@
+Karn Reed-Solomon codec as built by WSJT-X from lib/ftrsd/ (init_rs,
+encode_rs, decode_rs, int.h, rs2.h). rs2.h carries the decode
+declaration with the syndrome flag the ftrsd copy requires.
+Copyright 2002 Phil Karn, KA9Q, under the GNU General Public License,
+used here under GPL-3.0-or-later.
+upstream: https://git.code.sf.net/p/wsjt/wsjtx
+commit: b4f9a431bcf6449df8f37b56de79d48b665b044c
