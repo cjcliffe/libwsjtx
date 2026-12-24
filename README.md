@@ -10,7 +10,12 @@ non-desktop targets.
 ## Status
 
 DSP foundation in place (`complex`, `fft`, `window`, `resample`).
-No decoder modes ported yet.
+JT65 submodes A, B, and C decode single-pass: message layer,
+sync search, AFC and demodulation, message decode, and slot
+orchestration (`jt65code`, `jt65sync`, `jt65demod`, `jt65decode`,
+`jt65slot`). Averaging, subtraction, later passes, hinted
+passes, and VHF shorthand stay out. Try
+`tools/jt65decode <file.wav>` on a JT65 recording.
 
 ## Layout
 
