@@ -31,6 +31,20 @@ if(MSVC)
     target_compile_options(kissfft PRIVATE /wd4267)
 endif()
 
+add_library(qra STATIC
+    external/qra/q65.c
+    external/qra/qracodes.c
+    external/qra/qra15_65_64_irr_e23.c
+    external/qra/npfwht.c
+    external/qra/pdmath.c
+)
+target_include_directories(qra PUBLIC external/qra)
+if(MSVC)
+    target_compile_options(qra PRIVATE /FI${CMAKE_CURRENT_SOURCE_DIR}/external/qra/namespace.h)
+else()
+    target_compile_options(qra PRIVATE -include ${CMAKE_CURRENT_SOURCE_DIR}/external/qra/namespace.h)
+endif()
+
 add_library(wsjtx STATIC
     src/version.c
     src/fft.c
@@ -43,12 +57,13 @@ add_library(wsjtx STATIC
     src/jt65slot.c
     src/jt65sub.c
     src/jt77code.c
+    src/q65code.c
 )
 target_include_directories(wsjtx PUBLIC
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
     $<INSTALL_INTERFACE:include>
 )
-target_link_libraries(wsjtx PRIVATE kissfft rscode)
+target_link_libraries(wsjtx PRIVATE kissfft rscode qra)
 if(UNIX)
     target_link_libraries(wsjtx PUBLIC m)
 endif()
