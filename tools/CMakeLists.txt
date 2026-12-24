@@ -1,3 +1,6 @@
 add_executable(wavinfo wavinfo.c)
 target_link_libraries(wavinfo PRIVATE wsjtx wavutil)
 target_compile_options(wavinfo PRIVATE ${WSJTX_STRICT_FLAGS})
+add_executable(jt65decode jt65decode.c)
+target_link_libraries(jt65decode PRIVATE wsjtx wavutil)
+target_compile_options(jt65decode PRIVATE ${WSJTX_STRICT_FLAGS})
