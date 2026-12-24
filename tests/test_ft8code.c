@@ -4,6 +4,7 @@
 #include <wsjtx/ft8code.h>
 #include <wsjtx/jt77code.h>
 #include "ft8code_vectors.inc"
+#include "ft8code_nocrc.inc"
 
 static int fails = 0;
 
@@ -67,6 +68,23 @@ int main(void)
                 wsjtx_ft8code_check(fc, message91) == 0);
             message91[flip[i]] ^= 1;
         }
+    }
+    for (v = 0; v < ft8code_nnocrc; v++) {
+        const ft8code_nocrc_t *w = &ft8code_nocrc[v];
+        int message91[91];
+        int codeword[174];
+        char tag[64];
+        int i, ok = 1;
+
+        for (i = 0; i < 91; i++)
+            message91[i] = w->msg91[i] == '1';
+        wsjtx_ft8code_encode_nocrc(fc, message91, codeword);
+        for (i = 0; i < 174; i++) {
+            if (codeword[i] != w->codeword[i])
+                ok = 0;
+        }
+        snprintf(tag, sizeof(tag), "nocrc %d", v);
+        check(tag, ok);
     }
     /* Nullable codeword output. */
     {

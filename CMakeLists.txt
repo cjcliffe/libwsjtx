@@ -63,6 +63,7 @@ add_library(wsjtx STATIC
     src/q65slot.c
     src/ft8code.c
     src/ft8sync.c
+    src/ft8decode.c
 )
 target_include_directories(wsjtx PUBLIC
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>

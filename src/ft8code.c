@@ -185,6 +185,25 @@ int wsjtx_ft8code_check(wsjtx_ft8code_t *f,
     return crc_rem(m96) == 0;
 }
 
+void wsjtx_ft8code_encode_nocrc(wsjtx_ft8code_t *f,
+    const int message91[91], int codeword[174])
+{
+    int message[91];
+    int i, j;
+
+    for (i = 0; i < FT8_K; i++)
+        message[i] = message91[i] == 1;
+    for (i = 0; i < FT8_K; i++)
+        codeword[i] = message[i];
+    for (i = 0; i < FT8_M; i++) {
+        int nsum = 0;
+
+        for (j = 0; j < FT8_K; j++)
+            nsum += message[j] * f->gen[i][j];
+        codeword[FT8_K + i] = nsum & 1;
+    }
+}
+
 void wsjtx_ft8code_encode(wsjtx_ft8code_t *f, const char c77[77],
     int tones[79], int codeword[174])
 {
@@ -197,15 +216,7 @@ void wsjtx_ft8code_encode(wsjtx_ft8code_t *f, const char c77[77],
         message[i] = c77[i] == '1';
     for (i = 0; i < 14; i++)
         message[77 + i] = (crc >> (13 - i)) & 1;
-    for (i = 0; i < FT8_M; i++) {
-        int nsum = 0;
-
-        for (j = 0; j < FT8_K; j++)
-            nsum += message[j] * f->gen[i][j];
-        cw[FT8_K + i] = nsum & 1;
-    }
-    for (i = 0; i < FT8_K; i++)
-        cw[i] = message[i];
+    wsjtx_ft8code_encode_nocrc(f, message, cw);
     if (codeword != NULL) {
         for (i = 0; i < FT8_N; i++)
             codeword[i] = cw[i];

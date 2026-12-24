@@ -18,6 +18,12 @@ void wsjtx_ft8code_free(wsjtx_ft8code_t *f);
 void wsjtx_ft8code_encode(wsjtx_ft8code_t *f, const char c77[77],
     int tones[79], int codeword[174]);
 
+/** Encode 91 message bits into 174 LDPC bits without the
+ *  CRC step; the caller supplies all 91 bits. Input bits
+ *  other than 1 read as zero. */
+void wsjtx_ft8code_encode_nocrc(wsjtx_ft8code_t *f,
+    const int message91[91], int codeword[174]);
+
 /** 14-bit CRC of 77 packed bits. Input bits other than '1'
  *  read as zero. */
 int wsjtx_ft8code_crc14(wsjtx_ft8code_t *f, const char c77[77]);
