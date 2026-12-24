@@ -1,0 +1,60 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+#ifndef WSJTX_JT65SLOT_H
+#define WSJTX_JT65SLOT_H
+
+/** JT65 slot decode: single-signal decode of one candidate plus
+ *  the single-pass candidate loop with acceptance gates. First
+ *  cut covers the unhinted HF pass; averaging, subtraction,
+ *  later passes, and VHF shorthand stay out. */
+
+#include <wsjtx/jt65code.h>
+#include <wsjtx/jt65decode.h>
+#include <wsjtx/jt65demod.h>
+#include <wsjtx/jt65sync.h>
+
+/** Largest input span in samples, 60 s at 12 kHz. */
+#define WSJTX_JT65SLOT_NMAX 720000
+
+/** Slot workspace. Holds the stage workspaces and scratch. */
+typedef struct wsjtx_jt65slot wsjtx_jt65slot_t;
+
+/** Single-candidate decode result. */
+typedef struct {
+    float sync2;
+    float a[5];
+    float dt;
+    int nft;
+    int nspecial;
+    float qual;
+    int nhist;
+    int nsmo;
+    int param[9];
+    char decoded[23];
+} wsjtx_jt65slot_one_t;
+
+/** Accepted-decode callback. decoded points at 22 characters. */
+typedef void (*wsjtx_jt65slot_cb)(void *ctx, float sync, int snr, float dt,
+    int freq, int drift, int nflip, float width, const char *decoded,
+    int ft, int qual, int nsmo, int nsum, int minsync);
+
+/** Allocate a workspace. Returns NULL on failure. */
+wsjtx_jt65slot_t *wsjtx_jt65slot_alloc(void);
+
+/** Release a workspace. NULL-safe. */
+void wsjtx_jt65slot_free(wsjtx_jt65slot_t *s);
+
+/** Decode the candidate at freq Hz starting near dt. ref is
+ *  the symbol-spectra reference from the same input. nflip
+ *  selects the sync pattern; pass 0 to skip. ntrials and
+ *  naggressive tune the soft-decision search. */
+void wsjtx_jt65slot_oneshot(wsjtx_jt65slot_t *s, const float *dd, int npts,
+    const float *ref, float freq, float dt, int nflip, int ntrials,
+    int naggressive, wsjtx_jt65slot_one_t *one);
+
+/** Run the single-pass decode over nf1..nf2 Hz. Fires the
+ *  callback per accepted decode. */
+void wsjtx_jt65slot_decode(wsjtx_jt65slot_t *s, const float *dd, int npts,
+    int nf1, int nf2, int minsync, int ntrials, int naggressive,
+    wsjtx_jt65slot_cb cb, void *ctx);
+
+#endif

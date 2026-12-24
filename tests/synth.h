@@ -22,4 +22,10 @@ void wsjtx_synth_noise(uint32_t seed, int16_t *out);
 void wsjtx_synth_jt65(wsjtx_jt65code_t *code, const char *msg, float f0,
     float snrdb, float xdt, float drift, uint32_t seed, int16_t *out);
 
+/** Unweighted average of two independent JT65 renders. Levels are
+ *  uncalibrated; the mix exercises the multi-candidate path. */
+void wsjtx_synth_jt65mix(wsjtx_jt65code_t *code, const char *msg1, float f1,
+    float snr1, const char *msg2, float f2, float snr2, uint32_t seed,
+    int16_t *out);
+
 #endif

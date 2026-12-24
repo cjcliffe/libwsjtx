@@ -122,3 +122,18 @@ void wsjtx_synth_jt65(wsjtx_jt65code_t *code, const char *msg, float f0,
             out[k - 1] = (int16_t)synth_quant(SYNTH_RMS * v);
     }
 }
+
+void wsjtx_synth_jt65mix(wsjtx_jt65code_t *code, const char *msg1, float f1,
+    float snr1, const char *msg2, float f2, float snr2, uint32_t seed,
+    int16_t *out)
+{
+    static int16_t sa[WSJTX_SYNTH_N];
+    static int16_t sb[WSJTX_SYNTH_N];
+    int n;
+
+    wsjtx_synth_jt65(code, msg1, f1, snr1, 0.0f, 0.0f, seed, sa);
+    wsjtx_synth_jt65(code, msg2, f2, snr2, 0.0f, 0.0f,
+        seed ^ 0x9e3779b9u, sb);
+    for (n = 0; n < WSJTX_SYNTH_N; n++)
+        out[n] = (int16_t)(((int)sa[n] + (int)sb[n]) / 2);
+}

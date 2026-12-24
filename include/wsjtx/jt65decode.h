@@ -43,10 +43,12 @@ void wsjtx_jt65decode_ftrsd(wsjtx_jt65decode_t *d, const int *mrsym,
     int *param, int *ntry);
 
 /** Decode 126 rows of 66 tone powers to a message. msg needs 23
- *  bytes. Sets the decode flag, quality, and birdie count. */
+ *  bytes. Sets the decode flag, quality, birdie count, and nine
+ *  RS diagnostics. */
 void wsjtx_jt65decode_decode65b(wsjtx_jt65decode_t *d,
     wsjtx_jt65code_t *code, const float *s2,
     const wsjtx_jt65sync_pattern_t *pat, int nflip, int ntrials,
-    int naggressive, int *nft, float *qual, int *nhist, char *msg);
+    int naggressive, int *nft, float *qual, int *nhist, int *param,
+    char *msg);
 
 #endif

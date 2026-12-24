@@ -266,11 +266,12 @@ void wsjtx_jt65decode_ftrsd(wsjtx_jt65decode_t *d, const int *mrsym,
 void wsjtx_jt65decode_decode65b(wsjtx_jt65decode_t *d,
     wsjtx_jt65code_t *code, const float *s2,
     const wsjtx_jt65sync_pattern_t *pat, int nflip, int ntrials,
-    int naggressive, int *nft, float *qual, int *nhist, char *msg)
+    int naggressive, int *nft, float *qual, int *nhist, int *param,
+    char *msg)
 {
     float s3[63 * 64];
     int mrsym[63], mrprob[63], mr2sym[63], mr2prob[63];
-    int correct[63], param[9], ap[12];
+    int correct[63], ap[12];
     float base;
     int ntest, nlow, nfail = 0, ipk, ncount, ntry;
     int i, j;

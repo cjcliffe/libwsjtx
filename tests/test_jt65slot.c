@@ -1,0 +1,246 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+#include <math.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <wsjtx/jt65code.h>
+#include <wsjtx/jt65slot.h>
+#include <wsjtx/jt65sync.h>
+#include "synth.h"
+#include "jt65slot_vectors.inc"
+
+static int fails = 0;
+
+static void check(const char *name, int ok)
+{
+    if (!ok) {
+        printf("FAIL %s\n", name);
+        fails++;
+    }
+}
+
+typedef struct {
+    float sync;
+    int snr;
+    float dt;
+    int freq;
+    int drift;
+    int nflip;
+    float width;
+    char decoded[23];
+    int ft;
+    int qual;
+    int nsmo;
+    int nsum;
+    int minsync;
+} cbrow_t;
+
+static cbrow_t cbrows[50];
+static int ncbrows = 0;
+
+static void record_cb(void *ctx, float sync, int snr, float dt, int freq,
+    int drift, int nflip, float width, const char *decoded, int ft,
+    int qual, int nsmo, int nsum, int minsync)
+{
+    (void)ctx;
+    if (ncbrows < 50) {
+        cbrows[ncbrows].sync = sync;
+        cbrows[ncbrows].snr = snr;
+        cbrows[ncbrows].dt = dt;
+        cbrows[ncbrows].freq = freq;
+        cbrows[ncbrows].drift = drift;
+        cbrows[ncbrows].nflip = nflip;
+        cbrows[ncbrows].width = width;
+        memcpy(cbrows[ncbrows].decoded, decoded, 22);
+        cbrows[ncbrows].decoded[22] = '\0';
+        cbrows[ncbrows].ft = ft;
+        cbrows[ncbrows].qual = qual;
+        cbrows[ncbrows].nsmo = nsmo;
+        cbrows[ncbrows].nsum = nsum;
+        cbrows[ncbrows].minsync = minsync;
+        ncbrows++;
+    }
+}
+
+static int16_t epcm[WSJTX_SYNTH_N];
+static float edd[WSJTX_SYNTH_N];
+
+static void slot_case(const char *name, int which,
+    const jt65slot_vec_t *vec)
+{
+    wsjtx_jt65code_t *code = wsjtx_jt65code_alloc();
+    wsjtx_jt65sync_t *sync = wsjtx_jt65sync_alloc();
+    wsjtx_jt65sync_pattern_t pat;
+    wsjtx_jt65sync_cand_t ca[300];
+    wsjtx_jt65slot_t *slot = wsjtx_jt65slot_alloc();
+    char label[64];
+    int i, ncand, ok;
+
+    if (which == 0)
+        wsjtx_synth_jt65(code, "KA1ABC WB9XYZ EN34", 1500.0f, -15.0f,
+            0.0f, 0.0f, 999u, epcm);
+    else if (which == 1)
+        wsjtx_synth_jt65(code, "KA1ABC WB9XYZ OOO", 1500.0f, -15.0f,
+            0.0f, 0.0f, 777u, epcm);
+    else if (which == 2)
+        wsjtx_synth_jt65(code, "KA1ABC WB9XYZ EN34", 1500.0f, -25.0f,
+            0.0f, 0.0f, 4242u, epcm);
+    else if (which == 3)
+        wsjtx_synth_jt65mix(code, "KA1ABC WB9XYZ EN34", 1500.0f, -15.0f,
+            "CQ KA1ABC EN34", 2300.0f, -12.0f, 31337u, epcm);
+    else
+        wsjtx_synth_noise(12345u, epcm);
+    for (i = 0; i < WSJTX_SYNTH_N; i++)
+        edd[i] = (float)epcm[i];
+
+    wsjtx_jt65sync_symspec(sync, edd, WSJTX_SYNTH_N);
+    wsjtx_jt65sync_setup(&pat);
+    ncand = wsjtx_jt65sync_search(sync, &pat, 200, 4000, 2.5f, 0, ca,
+        300);
+    if (ncand > 50)
+        ncand = 50;
+    ok = ncand == vec->ncand;
+    for (i = 0; ok && i < ncand; i++) {
+        if (fabsf(ca[i].freq - vec->cand[i].freq) > 0.01f ||
+            fabsf(ca[i].dt - vec->cand[i].dt) > 1e-3f ||
+            fabsf(ca[i].sync - vec->cand[i].sync) >
+                1e-3f + 1e-3f * vec->cand[i].sync ||
+            ca[i].flip != vec->cand[i].flip)
+            ok = 0;
+    }
+    if (!ok)
+        printf("WORST %s search: ncand %d/%d\n", name, ncand,
+            vec->ncand);
+    snprintf(label, sizeof(label), "%s search", name);
+    check(label, ok);
+
+    ok = 1;
+    for (i = 0; i < vec->ncand; i++) {
+        wsjtx_jt65slot_one_t one;
+        const jt65slot_one_t *ref = &vec->one[i];
+        int bad = 0, k;
+
+        wsjtx_jt65slot_oneshot(slot, edd, WSJTX_SYNTH_N,
+            wsjtx_jt65sync_ref(sync), vec->cand[i].freq,
+            vec->cand[i].dt, 1, 1000, 10, &one);
+        if (fabsf(one.sync2 - ref->sync2) >
+            1e-3f + 1e-4f * fabsf(ref->sync2))
+            bad = 1;
+        /* Rejected-candidate AFC fits wander on flat landscapes. */
+        for (k = 0; k < 5; k++) {
+            if (fabsf(one.a[k] - ref->a[k]) >
+                1e-2f + 1e-4f * fabsf(ref->a[k]))
+                bad = 1;
+        }
+        if (fabsf(one.dt - ref->dt) > 1e-3f + 1e-4f * fabsf(ref->dt))
+            bad = 1;
+        if (one.nft != ref->nft || one.nhist != ref->nhist ||
+            one.nspecial != 0 || one.nsmo != 0)
+            bad = 1;
+        /* Decoded and candidate-free outcomes compare fully;
+         * soft competitions on rejected noise take libm noise
+         * and compare by outcome only. */
+        if (ref->nft == 1 || ref->param[0] == 0) {
+            if (fabsf(one.qual - ref->qual) >
+                1e-2f + 1e-4f * fabsf(ref->qual))
+                bad = 1;
+            for (k = 0; k < 9; k++) {
+                int tol = (k == 0 || k == 7 || k == 8) ? 8 : 0;
+
+                if (abs(one.param[k] - ref->param[k]) > tol)
+                    bad = 1;
+            }
+        }
+        if (memcmp(one.decoded, ref->decoded, 22) != 0)
+            bad = 1;
+        if (bad) {
+            ok = 0;
+            printf("WORST %s one %d:", name, i);
+            printf(" sync2 %.6g/%.6g", one.sync2, ref->sync2);
+            printf(" a");
+            for (k = 0; k < 5; k++)
+                printf(" %.4g/%.4g", one.a[k], ref->a[k]);
+            printf(" dt %.6g/%.6g", one.dt, ref->dt);
+            printf(" nft %d/%d nh %d/%d qual %.6g/%.6g", one.nft,
+                ref->nft, one.nhist, ref->nhist, one.qual,
+                ref->qual);
+            printf(" param");
+            for (k = 0; k < 9; k++)
+                printf(" %d/%d", one.param[k], ref->param[k]);
+            printf("\n");
+        }
+    }
+    snprintf(label, sizeof(label), "%s oneshot", name);
+    check(label, ok);
+
+    {
+        wsjtx_jt65slot_one_t one;
+
+        memset(&one, 0x5a, sizeof(one));
+        wsjtx_jt65slot_oneshot(slot, edd, WSJTX_SYNTH_N,
+            wsjtx_jt65sync_ref(sync), 1500.0f, 1.0f, 0, 1000, 10,
+            &one);
+        ok = one.sync2 == 0.0f && one.dt == 1.0f && one.nft == 0 &&
+            one.qual == 0.0f && one.nhist == 0 &&
+            memcmp(one.decoded, "                      ", 22) == 0;
+        for (i = 0; i < 5; i++) {
+            if (one.a[i] != 0.0f)
+                ok = 0;
+        }
+        for (i = 0; i < 9; i++) {
+            if (one.param[i] != 0)
+                ok = 0;
+        }
+        snprintf(label, sizeof(label), "%s skip", name);
+        check(label, ok);
+    }
+
+    ncbrows = 0;
+    wsjtx_jt65slot_decode(slot, edd, WSJTX_SYNTH_N, 200, 4000, 1, 1000,
+        10, record_cb, NULL);
+    ok = ncbrows == vec->ncb;
+    for (i = 0; ok && i < ncbrows; i++) {
+        const jt65slot_cb_t *ref = &vec->cb[i];
+
+        if (fabsf(cbrows[i].sync - ref->sync) >
+            1e-3f + 1e-3f * ref->sync)
+            ok = 0;
+        if (cbrows[i].snr != ref->snr || cbrows[i].freq != ref->freq ||
+            cbrows[i].drift != ref->drift ||
+            cbrows[i].nflip != ref->nflip ||
+            cbrows[i].width != ref->width ||
+            cbrows[i].ft != ref->ft || cbrows[i].qual != ref->qual ||
+            cbrows[i].nsmo != ref->nsmo ||
+            cbrows[i].nsum != ref->nsum ||
+            cbrows[i].minsync != ref->minsync)
+            ok = 0;
+        if (fabsf(cbrows[i].dt - ref->dt) > 1e-3f + 1e-4f * ref->dt)
+            ok = 0;
+        if (memcmp(cbrows[i].decoded, ref->decoded, 22) != 0)
+            ok = 0;
+    }
+    if (!ok) {
+        printf("WORST %s cb: ncb %d/%d\n", name, ncbrows, vec->ncb);
+        for (i = 0; i < ncbrows; i++)
+            printf("  got snr %d f %d d %d q %d %s\n", cbrows[i].snr,
+                cbrows[i].freq, cbrows[i].drift, cbrows[i].qual,
+                cbrows[i].decoded);
+    }
+    snprintf(label, sizeof(label), "%s cb", name);
+    check(label, ok);
+
+    wsjtx_jt65slot_free(slot);
+    wsjtx_jt65sync_free(sync);
+    wsjtx_jt65code_free(code);
+}
+
+int main(void)
+{
+    slot_case("jt65", 0, &slot_vec_jt65);
+    slot_case("ooo", 1, &slot_vec_ooo);
+    slot_case("weak", 2, &slot_vec_weak);
+    slot_case("dual", 3, &slot_vec_dual);
+    slot_case("noise", 4, &slot_vec_noise);
+    return fails ? 1 : 0;
+}

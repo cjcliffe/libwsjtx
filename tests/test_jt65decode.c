@@ -218,10 +218,15 @@ static void decode_case(const char *name, const char *msg, float snrdb,
         check(label, memcmp(dmsg, vec->pdec, 22) == 0);
     }
     wsjtx_jt65decode_decode65b(dec, code, os2, &pat, oflip, 100000, 10,
-        &nft, &qual, &nhist, dmsg);
+        &nft, &qual, &nhist, param, dmsg);
+    ok = nft == vec->nft && qual == vec->qual && nhist == vec->nhist &&
+        memcmp(dmsg, vec->decoded, 22) == 0;
+    for (i = 0; i < 9; i++) {
+        if (param[i] != vec->param[i])
+            ok = 0;
+    }
     snprintf(label, sizeof(label), "%s decode", name);
-    check(label, nft == vec->nft && qual == vec->qual &&
-        nhist == vec->nhist && memcmp(dmsg, vec->decoded, 22) == 0);
+    check(label, ok);
     if (nft != vec->nft || qual != vec->qual || nhist != vec->nhist ||
         memcmp(dmsg, vec->decoded, 22) != 0) {
         printf("WORST %s decode: nft %d/%d qual %.9g/%.9g nhist %d/%d\n",
