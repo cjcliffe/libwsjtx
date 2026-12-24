@@ -180,6 +180,8 @@ void wsjtx_jt65slot_decode(wsjtx_jt65slot_t *s, const float *dd, int npts,
             opts->nf2, thresh, nrob, ca, 300);
         if (ncand > 50 / ipass)
             ncand = 50 / ipass;
+        if (opts->pass_cb != NULL)
+            opts->pass_cb(ctx, ipass, ncand, ca);
         for (icand = 0; icand < ncand; icand++) {
             float sync1 = ca[icand].sync;
             float dtx = ca[icand].dt;

@@ -37,7 +37,7 @@ int main(int argc, char **argv)
     wsjtx_resample_t *rs = NULL;
     wav_info_t info;
     int nf1 = 200, nf2 = 4000, minsync = 1, ntrials = 1000;
-    int naggressive = 10, mode65 = 1, npts, i, rc = 1;
+    int naggressive = 10, mode65 = 1, npass = 1, npts, i, rc = 1;
 
     for (i = 1; i < argc; i++) {
         if (strcmp(argv[i], "-f") == 0 && i + 1 < argc) {
@@ -51,6 +51,8 @@ int main(int argc, char **argv)
             ntrials = atoi(argv[++i]);
         } else if (strcmp(argv[i], "-a") == 0 && i + 1 < argc) {
             naggressive = atoi(argv[++i]);
+        } else if (strcmp(argv[i], "-p") == 0 && i + 1 < argc) {
+            npass = atoi(argv[++i]);
         } else if (strcmp(argv[i], "-M") == 0 && i + 1 < argc) {
             i++;
             if (strcmp(argv[i], "1") == 0 || strcmp(argv[i], "A") == 0 ||
@@ -71,7 +73,7 @@ int main(int argc, char **argv)
         } else {
             fprintf(stderr,
                 "usage: jt65decode [-f lo,hi] [-m minsync] "
-                "[-t ntrials] [-a naggressive] [-M mode] "
+                "[-t ntrials] [-a naggressive] [-M mode] [-p passes] "
                 "<file.wav>\n");
             return 1;
         }
@@ -79,10 +81,12 @@ int main(int argc, char **argv)
     if (path == NULL) {
         fprintf(stderr,
             "usage: jt65decode [-f lo,hi] [-m minsync] "
-            "[-t ntrials] [-a naggressive] [-M mode] <file.wav>\n");
+            "[-t ntrials] [-a naggressive] [-M mode] [-p passes] "
+            "<file.wav>\n");
         return 1;
     }
-    if (ntrials < 1 || naggressive < 0 || naggressive > 11) {
+    if (ntrials < 1 || naggressive < 0 || naggressive > 11 ||
+        npass < 1 || npass > 4) {
         fprintf(stderr, "jt65decode: bad trial counts\n");
         return 1;
     }
@@ -140,7 +144,8 @@ int main(int argc, char **argv)
         opts.mode65 = mode65;
         opts.ntrials = ntrials;
         opts.naggressive = naggressive;
-        opts.npass = 1;
+        opts.npass = npass;
+        opts.pass_cb = NULL;
         wsjtx_jt65slot_decode(slot, dd, npts, &opts, print_cb, NULL);
     }
     rc = 0;

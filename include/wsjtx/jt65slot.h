@@ -48,9 +48,15 @@ void wsjtx_jt65slot_oneshot(wsjtx_jt65slot_t *s, const float *dd, int npts,
     const float *ref, float freq, float dt, int nflip, int mode65,
     int ntrials, int naggressive, wsjtx_jt65slot_one_t *one);
 
+/** Per-pass search report. ca holds ncand candidates. Shares
+ *  the decode callback context. */
+typedef void (*wsjtx_jt65slot_pass_cb)(void *ctx, int ipass, int ncand,
+    const wsjtx_jt65sync_cand_t *ca);
+
 /** Slot decode options. npts must not exceed the workspace
  *  span. npass runs 1 to 4 search passes, later passes
- *  re-searching past subtracted signals. */
+ *  re-searching past subtracted signals. pass_cb is optional
+ *  progress reporting, NULL to skip. */
 typedef struct {
     int nf1;
     int nf2;
@@ -59,6 +65,7 @@ typedef struct {
     int ntrials;
     int naggressive;
     int npass;
+    wsjtx_jt65slot_pass_cb pass_cb;
 } wsjtx_jt65slot_opts_t;
 
 /** Run the decode over nf1..nf2 Hz. Fires the callback per

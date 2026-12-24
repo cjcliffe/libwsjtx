@@ -223,6 +223,7 @@ static void slot_case(const char *name, int which, int mode65,
         opts.ntrials = 1000;
         opts.naggressive = 10;
         opts.npass = 1;
+        opts.pass_cb = NULL;
         ncbrows = 0;
         wsjtx_jt65slot_decode(slot, edd, WSJTX_SYNTH_N, &opts,
             record_cb, NULL);
