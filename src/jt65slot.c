@@ -3,6 +3,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <wsjtx/jt65slot.h>
+#include <wsjtx/jt65demod.h>
 #include <wsjtx/jt65sub.h>
 
 static const int slot_h0[12] = {
@@ -30,11 +31,22 @@ struct wsjtx_jt65slot {
     wsjtx_complex_f *c5x;
     float *s1;
     float *s2;
+    float *s1b;
+    float *s1save;
+    int iutc[64];
+    int nfsave[64];
+    int nflipsave[64];
+    float dtsave[64];
+    int nsave;
+    int nutc0;
+    int nfreq0;
+    int avg_clear;
 };
 
 wsjtx_jt65slot_t *wsjtx_jt65slot_alloc(void)
 {
     wsjtx_jt65slot_t *s = (wsjtx_jt65slot_t *)calloc(1, sizeof(*s));
+    int i;
 
     if (s == NULL)
         return NULL;
@@ -53,14 +65,23 @@ wsjtx_jt65slot_t *wsjtx_jt65slot_alloc(void)
         WSJTX_JT65SLOT_NMAX / 32 * sizeof(wsjtx_complex_f));
     s->s1 = (float *)malloc(126 * 512 * sizeof(float));
     s->s2 = (float *)malloc(126 * 66 * sizeof(float));
+    s->s1b = (float *)malloc(126 * 512 * sizeof(float));
+    s->s1save = (float *)malloc(64 * 126 * 512 * sizeof(float));
     if (s->code == NULL || s->sync == NULL || s->demod == NULL ||
         s->decode == NULL || s->sub == NULL || s->dd7 == NULL ||
         s->ddwork == NULL || s->cx == NULL || s->cx1 == NULL ||
-        s->c5x == NULL || s->s1 == NULL || s->s2 == NULL) {
+        s->c5x == NULL || s->s1 == NULL || s->s2 == NULL ||
+        s->s1b == NULL || s->s1save == NULL) {
         wsjtx_jt65slot_free(s);
         return NULL;
     }
     wsjtx_jt65sync_setup(&s->pat);
+    for (i = 0; i < 64; i++)
+        s->iutc[i] = -1;
+    s->nsave = 0;
+    s->nutc0 = -999;
+    s->nfreq0 = -999;
+    s->avg_clear = 1;
     return s;
 }
 
@@ -73,6 +94,8 @@ void wsjtx_jt65slot_free(wsjtx_jt65slot_t *s)
     wsjtx_jt65demod_free(s->demod);
     wsjtx_jt65sync_free(s->sync);
     wsjtx_jt65code_free(s->code);
+    free(s->s1save);
+    free(s->s1b);
     free(s->s2);
     free(s->s1);
     free(s->c5x);
@@ -83,12 +106,122 @@ void wsjtx_jt65slot_free(wsjtx_jt65slot_t *s)
     free(s);
 }
 
+static void slot_select_s2(float *dst, const float *src, int mode65)
+{
+    float df = 1378.125f / 512.0f;
+    int i, k;
+
+    for (k = 0; k < 126; k++) {
+        for (i = 0; i < 66; i++) {
+            int jj = i + 1;
+
+            if (mode65 == 2) {
+                jj = 2 * i + 1;
+            } else if (mode65 == 4) {
+                float ff = (float)((double)((float)(4 * i) * df) -
+                    355.297852);
+
+                jj = (int)roundf(ff / df) + 1;
+            }
+            dst[k * 66 + i] = src[k * 512 + jj + 255];
+        }
+    }
+}
+
+/* Average this candidate's spectra with matching saved periods
+ * and decode the sum. Upstream leaves qave, nsmo, and the
+ * short-sum nsum unset on some paths; this port reports the
+ * decode quality, the winning index, and zero instead. The
+ * saved s3 spectra accumulate into a sum nothing reads, so
+ * they are not kept. */
+static void slot_avg(wsjtx_jt65slot_t *s, int nsave, int nutc, float dtx,
+    int nflip, int nfreq, int mode65, int ntol, int ntrials,
+    int naggressive, int *nsum, int *nftt, char *avemsg, float *qave,
+    int *nsmo)
+{
+    float s2b[126 * 66];
+    float s3c[126 * 66];
+    int i, k;
+
+    if (s->avg_clear) {
+        for (i = 0; i < 64; i++)
+            s->iutc[i] = -1;
+        s->avg_clear = 0;
+    }
+    for (i = 0; i < 64; i++) {
+        if (nutc + s->iutc[i] == 0 ||
+            (nfreq + s->nfsave[i] == 0 && nutc == s->iutc[i])) {
+            *nsum = 0;
+            *nftt = 0;
+            memset(avemsg, ' ', 22);
+            *qave = 0.0f;
+            *nsmo = 0;
+            return;
+        }
+    }
+    s->iutc[nsave - 1] = nutc;
+    s->nfsave[nsave - 1] = nfreq;
+    s->nflipsave[nsave - 1] = nflip;
+    s->dtsave[nsave - 1] = dtx;
+    memcpy(s->s1save + (size_t)(nsave - 1) * 126 * 512, s->s1,
+        126 * 512 * sizeof(float));
+    memset(s->s1b, 0, 126 * 512 * sizeof(float));
+    *nsum = 0;
+    for (i = 0; i < 64; i++) {
+        int iadj;
+        float *s1s;
+
+        if (s->iutc[i] < 0)
+            continue;
+        iadj = (nutc - s->iutc[i]) / 2;
+        if (abs(nutc - s->iutc[i]) != 2 * iadj)
+            continue;
+        if (fabsf(dtx - s->dtsave[i]) > 0.2f)
+            continue;
+        if (abs(nfreq - s->nfsave[i]) > ntol)
+            continue;
+        if (nflip != s->nflipsave[i] || nflip == 0)
+            continue;
+        s1s = s->s1save + (size_t)i * 126 * 512;
+        for (k = 0; k < 126 * 512; k++)
+            s->s1b[k] += s1s[k];
+        (*nsum)++;
+    }
+    if (*nsum < 2) {
+        *nftt = 0;
+        memset(avemsg, ' ', 22);
+        *qave = 0.0f;
+        *nsmo = 0;
+        return;
+    }
+    /* Upstream smooths the sum only for nonzero VHF widths;
+     * HF takes the single unsmoothed pass. */
+    slot_select_s2(s2b, s->s1b, mode65);
+    for (k = 0; k < 126 * 66; k++)
+        s3c[k] = 4e-5f * s2b[k];
+    {
+        wsjtx_jt65decode_result_t res;
+
+        wsjtx_jt65decode_decode65b(s->decode, s->code, s3c, &s->pat,
+            nflip, ntrials, naggressive, &res);
+        *nftt = res.nft;
+        memcpy(avemsg, res.decoded, 22);
+        if (res.nft >= 1) {
+            *qave = res.qual;
+            *nsmo = 0;
+        } else {
+            *qave = 0.0f;
+            *nsmo = 0;
+        }
+    }
+}
+
 void wsjtx_jt65slot_oneshot(wsjtx_jt65slot_t *s, const float *dd, int npts,
     const float *ref, float freq, float dt, int nflip, int mode65,
     int ntrials, int naggressive, wsjtx_jt65slot_one_t *one)
 {
     float ccfbest, dtbest, sq0;
-    int n5, n6, i, k;
+    int n5, n6;
 
     memset(one, 0, sizeof(*one));
     memset(one->dec.decoded, ' ', 22);
@@ -120,25 +253,7 @@ void wsjtx_jt65slot_oneshot(wsjtx_jt65slot_t *s, const float *dd, int npts,
     one->a[2] = 0.0f;
     wsjtx_jt65demod_twkfreq(s->cx, n5, one->a);
     wsjtx_jt65demod_specgram(s->demod, s->cx, n5, dtbest, s->s1);
-    {
-        float df = 1378.125f / 512.0f;
-
-        for (k = 0; k < 126; k++) {
-            for (i = 0; i < 66; i++) {
-                int jj = i + 1;
-
-                if (mode65 == 2) {
-                    jj = 2 * i + 1;
-                } else if (mode65 == 4) {
-                    float ff = (float)((double)((float)(4 * i) * df) -
-                        355.297852);
-
-                    jj = (int)roundf(ff / df) + 1;
-                }
-                s->s2[k * 66 + i] = s->s1[k * 512 + jj + 255];
-            }
-        }
-    }
+    slot_select_s2(s->s2, s->s1, mode65);
     wsjtx_jt65decode_decode65b(s->decode, s->code, s->s2, &s->pat,
         nflip, ntrials, naggressive, &one->dec);
     /* HF width is zero, so the smoothing loop is inert and the
@@ -171,8 +286,13 @@ void wsjtx_jt65slot_decode(wsjtx_jt65slot_t *s, const float *dd, int npts,
         int nrob = ipass == 4 ? 1 : 0;
         int nsubtract = ipass < 4 ? 1 : 0;
         int ncand, icand, i;
+        int prtavg = 0;
         float freq0 = 0.0f;
 
+        if (opts->clearave) {
+            s->nsave = 0;
+            s->avg_clear = 1;
+        }
         memset(decoded0, ' ', 22);
         decoded0[22] = '\0';
         wsjtx_jt65sync_symspec(s->sync, s->ddwork, npts);
@@ -215,6 +335,41 @@ void wsjtx_jt65slot_decode(wsjtx_jt65slot_t *s, const float *dd, int npts,
                 memcmp(one.dec.decoded, "                      ",
                     22) == 0)
                 nflip = 0;
+            nfreq = (int)roundf(freq + one.a[0]);
+            ndrift = (int)roundf(2.0f * one.a[1]);
+            s2db = 10.0f * log10f(one.sync2) - 35.0f;
+            nsnr = (int)roundf(s2db);
+            if (nsnr < -30)
+                nsnr = -30;
+            if (nsnr > -1)
+                nsnr = -1;
+            if (opts->navg && one.dec.nft != 1 &&
+                sync1 >= (float)opts->minsync && !prtavg) {
+                if (opts->nutc != s->nutc0 ||
+                    abs(nfreq - s->nfreq0) > opts->ntol) {
+                    char avemsg[22];
+                    float qave;
+                    int nftt, nsum, nsmo, nqave;
+
+                    s->nutc0 = opts->nutc;
+                    s->nfreq0 = nfreq;
+                    s->nsave++;
+                    s->nsave = (s->nsave - 1) % 64 + 1;
+                    slot_avg(s, s->nsave, opts->nutc, dtx, nflip,
+                        nfreq, opts->mode65, opts->ntol,
+                        opts->ntrials, naggressive, &nsum, &nftt,
+                        avemsg, &qave, &nsmo);
+                    if (nftt >= 1 && nsum >= 2) {
+                        nqave = (int)qave;
+                        if (nqave > 9999)
+                            nqave = 9999;
+                        cb(ctx, sync1, nsnr, dtx - 1.0f, nfreq,
+                            ndrift, nflip, 0.0f, avemsg, nftt,
+                            nqave, nsmo, nsum, opts->minsync);
+                        prtavg = 1;
+                    }
+                }
+            }
             {
                 int nhard = one.dec.param[1];
                 int ntotal = one.dec.param[5];
@@ -252,14 +407,6 @@ void wsjtx_jt65slot_decode(wsjtx_jt65slot_t *s, const float *dd, int npts,
                     memcpy(dec[ndecoded], one.dec.decoded, 22);
                     ndecoded++;
                 }
-                nfreq = (int)roundf(freq + one.a[0]);
-                ndrift = (int)roundf(2.0f * one.a[1]);
-                s2db = 10.0f * log10f(one.sync2) - 35.0f;
-                nsnr = (int)roundf(s2db);
-                if (nsnr < -30)
-                    nsnr = -30;
-                if (nsnr > -1)
-                    nsnr = -1;
                 nqual = (int)one.dec.qual;
                 if (nqual > 9999)
                     nqual = 9999;

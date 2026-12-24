@@ -118,6 +118,10 @@ static void mpass_case(const char *name, int which,
     opts.naggressive = 10;
     opts.npass = 4;
     opts.pass_cb = record_pass;
+    opts.navg = 0;
+    opts.nutc = 0;
+    opts.ntol = 600;
+    opts.clearave = 0;
     npasses = 0;
     ncbrows = 0;
     wsjtx_jt65slot_decode(slot, edd, WSJTX_SYNTH_N, &opts, record_cb,

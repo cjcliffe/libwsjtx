@@ -224,6 +224,10 @@ static void slot_case(const char *name, int which, int mode65,
         opts.naggressive = 10;
         opts.npass = 1;
         opts.pass_cb = NULL;
+        opts.navg = 0;
+        opts.nutc = 0;
+        opts.ntol = 600;
+        opts.clearave = 0;
         ncbrows = 0;
         wsjtx_jt65slot_decode(slot, edd, WSJTX_SYNTH_N, &opts,
             record_cb, NULL);

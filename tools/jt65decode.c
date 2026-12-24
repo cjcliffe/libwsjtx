@@ -146,6 +146,10 @@ int main(int argc, char **argv)
         opts.naggressive = naggressive;
         opts.npass = npass;
         opts.pass_cb = NULL;
+        opts.navg = 0;
+        opts.nutc = 0;
+        opts.ntol = 600;
+        opts.clearave = 0;
         wsjtx_jt65slot_decode(slot, dd, npts, &opts, print_cb, NULL);
     }
     rc = 0;
