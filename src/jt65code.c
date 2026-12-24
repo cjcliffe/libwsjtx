@@ -554,7 +554,7 @@ static void wsjtx_unpackgrid(int ng, char *grid)
         wsjtx_deg2grid(dlong, dlat, grid6);
         memcpy(grid, grid6, 4);
         if (grid[0] == 'K' && grid[1] == 'A') {
-            char tmp[4];
+            char tmp[16];
 
             n = (grid[2] - '0') * 10 + (grid[3] - '0') - 50;
             snprintf(tmp, sizeof(tmp), "%3.2d", n);
@@ -563,7 +563,7 @@ static void wsjtx_unpackgrid(int ng, char *grid)
             if (grid[0] == ' ')
                 grid[0] = '+';
         } else if (grid[0] == 'L' && grid[1] == 'A') {
-            char tmp[5];
+            char tmp[16];
 
             n = (grid[2] - '0') * 10 + (grid[3] - '0') - 50;
             snprintf(tmp, sizeof(tmp), "R%3.2d", n);
@@ -575,13 +575,13 @@ static void wsjtx_unpackgrid(int ng, char *grid)
     }
     n = ng - 32400 - 1;
     if (n >= 1 && n <= 30) {
-        char tmp[4];
+        char tmp[16];
 
         snprintf(tmp, sizeof(tmp), "%3.2d", -n);
         memcpy(grid, tmp, 3);
         grid[3] = ' ';
     } else if (n >= 31 && n <= 60) {
-        char tmp[5];
+        char tmp[16];
 
         snprintf(tmp, sizeof(tmp), "R%3.2d", -(n - 30));
         memcpy(grid, tmp, 4);
