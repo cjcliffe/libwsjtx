@@ -7,13 +7,34 @@ set(CMAKE_C_EXTENSIONS OFF)
 
 option(WSJTX_BUILD_TESTS "Build libwsjtx tests" ON)
 
+add_library(kissfft STATIC
+    external/kissfft/kiss_fft.c
+    external/kissfft/kiss_fftr.c
+)
+target_include_directories(kissfft PUBLIC external/kissfft)
+if(MSVC)
+    target_compile_options(kissfft PRIVATE /wd4267)
+endif()
+
 add_library(wsjtx STATIC
     src/version.c
+    src/fft.c
+    src/window.c
 )
 target_include_directories(wsjtx PUBLIC
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
     $<INSTALL_INTERFACE:include>
 )
+target_link_libraries(wsjtx PRIVATE kissfft)
+if(UNIX)
+    target_link_libraries(wsjtx PUBLIC m)
+endif()
+
+if(MSVC)
+    target_compile_options(wsjtx PRIVATE /W4 /WX)
+else()
+    target_compile_options(wsjtx PRIVATE -Wall -Wextra -Werror)
+endif()
 
 if(WSJTX_BUILD_TESTS)
     enable_testing()

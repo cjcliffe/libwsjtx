@@ -15,6 +15,7 @@ Scaffolding in progress. No decoder modules are ported yet.
 
 - `include/wsjtx/` — public C headers, one per module
 - `src/` — module implementations plus shared DSP helpers
+- `external/` — pristine third-party sources with license and version pin
 - `tests/` — test programs registered with CTest
 - `vectors/` — reference audio and expected decoder output
 - `docs/` — API conventions and porting notes

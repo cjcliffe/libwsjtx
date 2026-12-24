@@ -7,6 +7,8 @@
 - Memory: the caller provides buffers. Decode entry points take output
   buffers and lengths; the library performs no allocation in the
   signal path.
+- Allocation: init/alloc entry points may allocate and report failure
+  with NULL; the signal path itself performs no allocation.
 - State: no global mutable state. Decoders that need state take a
   context struct the caller allocates, usually with a
   `wsjtx_<module>_init` function.

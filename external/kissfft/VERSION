@@ -1,0 +1,3 @@
+kissfft real-FFT subset (kiss_fft, kiss_fftr, kiss_fft_log, _kiss_fft_guts, COPYING)
+upstream: https://github.com/mborgerding/kissfft.git
+commit: de93ec32a1bed6360d6c37a71bea4d984394bb42
