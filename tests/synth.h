@@ -1,0 +1,25 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+#ifndef WSJTX_SYNTH_H
+#define WSJTX_SYNTH_H
+
+/** Procedural test signals, shared by the oracle wav generator and
+ *  the test suite so both sides render identical samples. */
+
+#include <stdint.h>
+#include <wsjtx/jt65code.h>
+
+/** Samples per generated wav, 52 s at 12 kHz. */
+#define WSJTX_SYNTH_N 624000
+
+/** Pure tone at f Hz, amplitude a. */
+void wsjtx_synth_tone(float f, float a, int16_t *out);
+
+/** LCG noise from seed. */
+void wsjtx_synth_noise(uint32_t seed, int16_t *out);
+
+/** Full JT65 transmission of msg at f0 Hz, honest snrdb, starting
+ *  at xdt + 1.0 s with drift Hz/min and LCG noise from seed. */
+void wsjtx_synth_jt65(wsjtx_jt65code_t *code, const char *msg, float f0,
+    float snrdb, float xdt, float drift, uint32_t seed, int16_t *out);
+
+#endif

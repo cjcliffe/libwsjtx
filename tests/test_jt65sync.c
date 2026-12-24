@@ -1,8 +1,12 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 #include <math.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <string.h>
+#include <wsjtx/jt65code.h>
 #include <wsjtx/jt65sync.h>
+#include "synth.h"
+#include "jt65sync_vectors.inc"
 
 static int fails = 0;
 
@@ -233,10 +237,301 @@ static void slopes(void)
     check("slope vec", worst < 1e-4f);
 }
 
+static int16_t pcm[WSJTX_SYNTH_N];
+static float dd[WSJTX_SYNTH_N];
+
+/* Spectral tolerances. kissfft-vs-FFTW diffs measure under 5e-4
+ * absolute and 1.1e-3 relative; flattening percentile picks can
+ * jump a quantum between neighbors. A one-sample window shift
+ * exceeds 3e-2 relative on every input. */
+#define SPEC_ABS 2e-3f
+#define SPEC_REL 5e-3f
+#define SUM_ABS 0.5
+#define SUM_REL 1e-4
+
+/* Correlator tolerances. Raw correlator outputs match within
+ * 4e-3 absolute; sloped peaks and candidate fields within 3e-5. */
+#define CCF_ABS 5e-2f
+#define CCF_REL 1e-4f
+#define CSUM_ABS 0.25
+#define CSUM_REL 1e-5
+#define DT_ABS 1e-5f
+#define DT_REL 1e-5f
+#define SYNC_ABS 1e-3f
+#define SYNC_REL 1e-3f
+#define PCT_ABS 1e-2f
+#define PCT_REL 1e-3f
+
+static float worst_abs;
+static float worst_rel;
+static float worst_got;
+static float worst_want;
+
+static int closetol(float got, float want, float abstol, float reltol)
+{
+    float d = fabsf(got - want);
+
+    if (d > worst_abs) {
+        worst_abs = d;
+        worst_got = got;
+        worst_want = want;
+    }
+    if (fabsf(want) > 1e-30f && d / fabsf(want) > worst_rel)
+        worst_rel = d / fabsf(want);
+    return d <= abstol + reltol * fabsf(want);
+}
+
+static int closef(float got, float want)
+{
+    return closetol(got, want, SPEC_ABS, SPEC_REL);
+}
+
+static void report(const char *name, const char *what, int ok)
+{
+    char label[64];
+
+    snprintf(label, sizeof(label), "%s %s", name, what);
+    if (!ok) {
+        printf("WORST %s: abs %.3g rel %.3g got %.9g want %.9g\n",
+            label, worst_abs, worst_rel, worst_got, worst_want);
+    }
+    check(label, ok);
+}
+
+static void xcor_case(const char *name, wsjtx_jt65sync_t *s,
+    const wsjtx_jt65sync_pattern_t *pat, const jt65sync_search_vec_t *vec)
+{
+    int b, ok;
+
+    worst_abs = 0.0f;
+    worst_rel = 0.0f;
+    ok = 1;
+    for (b = 0; b < 7; b++) {
+        const jt65sync_xcor_vec_t *x = &vec->xcor[b];
+        float ccf[WSJTX_JT65SYNC_NLAG];
+        float ccf0, flip, rmin, rmax, smin, smax;
+        double rsum = 0.0, ssum = 0.0;
+        int lagpk, lag;
+
+        wsjtx_jt65sync_xcor(s, pat, x->ipk, ccf, &ccf0, &lagpk, &flip,
+            0.0f, 0);
+        if (lagpk != x->lagpk || flip != x->flip)
+            ok = 0;
+        if (!closetol(ccf0, x->ccf0, CCF_ABS, CCF_REL))
+            ok = 0;
+        rmin = ccf[0];
+        rmax = ccf[0];
+        for (lag = 0; lag < WSJTX_JT65SYNC_NLAG; lag++) {
+            rsum += ccf[lag];
+            if (ccf[lag] < rmin)
+                rmin = ccf[lag];
+            if (ccf[lag] > rmax)
+                rmax = ccf[lag];
+        }
+        if (fabs(rsum - x->raw_sum) >
+            CSUM_ABS + CSUM_REL * fabs(x->raw_sum))
+            ok = 0;
+        if (!closetol(rmin, x->raw_min, CCF_ABS, CCF_REL))
+            ok = 0;
+        if (!closetol(rmax, x->raw_max, CCF_ABS, CCF_REL))
+            ok = 0;
+        wsjtx_jt65sync_slope(ccf, WSJTX_JT65SYNC_NLAG, (float)lagpk + 33.0f);
+        smin = ccf[0];
+        smax = ccf[0];
+        for (lag = 0; lag < WSJTX_JT65SYNC_NLAG; lag++) {
+            ssum += ccf[lag];
+            if (ccf[lag] < smin)
+                smin = ccf[lag];
+            if (ccf[lag] > smax)
+                smax = ccf[lag];
+        }
+        if (fabs(ssum - x->sloped_sum) >
+            CSUM_ABS + CSUM_REL * fabs(x->sloped_sum))
+            ok = 0;
+        if (!closetol(smin, x->sloped_min, CCF_ABS, CCF_REL))
+            ok = 0;
+        if (!closetol(smax, x->sloped_max, CCF_ABS, CCF_REL))
+            ok = 0;
+        if (!closetol(ccf[lagpk + 32], x->speak, CCF_ABS, CCF_REL))
+            ok = 0;
+    }
+    report(name, "xcor", ok);
+}
+
+static void search_case(const char *name, wsjtx_jt65sync_t *s,
+    const wsjtx_jt65sync_pattern_t *pat, const jt65sync_search_vec_t *vec)
+{
+    wsjtx_jt65sync_cand_t ca[WSJTX_JT65SYNC_MAXCAND];
+    wsjtx_jt65sync_cand_t car[WSJTX_JT65SYNC_MAXCAND];
+    const float *savg = wsjtx_jt65sync_savg(s);
+    char label[64];
+    int ncand, ncandr, k, ok;
+
+    ncand = wsjtx_jt65sync_search(s, pat, 200, 4000, 2.5f, 0, ca,
+        WSJTX_JT65SYNC_MAXCAND);
+    ncandr = wsjtx_jt65sync_search(s, pat, 200, 4000, 2.5f, 1, car,
+        WSJTX_JT65SYNC_MAXCAND);
+    snprintf(label, sizeof(label), "%s ncand", name);
+    check(label, ncand == vec->ncand);
+    snprintf(label, sizeof(label), "%s ncandr", name);
+    check(label, ncandr == vec->ncandr);
+    worst_abs = 0.0f;
+    worst_rel = 0.0f;
+    ok = 1;
+    for (k = 0; k < ncand && k < vec->ncand; k++) {
+        if (ca[k].freq != vec->cands[k].freq ||
+            ca[k].flip != vec->cands[k].flip)
+            ok = 0;
+        if (!closetol(ca[k].dt, vec->cands[k].dt, DT_ABS, DT_REL))
+            ok = 0;
+        if (!closetol(ca[k].sync, vec->cands[k].sync, SYNC_ABS, SYNC_REL))
+            ok = 0;
+    }
+    if (ncand != vec->ncand)
+        ok = 0;
+    report(name, "search", ok);
+    worst_abs = 0.0f;
+    worst_rel = 0.0f;
+    ok = 1;
+    for (k = 0; k < ncandr && k < vec->ncandr; k++) {
+        if (car[k].freq != vec->rcands[k].freq ||
+            car[k].flip != vec->rcands[k].flip)
+            ok = 0;
+        if (!closetol(car[k].dt, vec->rcands[k].dt, DT_ABS, DT_REL))
+            ok = 0;
+        if (!closetol(car[k].sync, vec->rcands[k].sync, SYNC_ABS, SYNC_REL))
+            ok = 0;
+    }
+    if (ncandr != vec->ncandr)
+        ok = 0;
+    report(name, "robust", ok);
+    worst_abs = 0.0f;
+    worst_rel = 0.0f;
+    ok = closetol(wsjtx_jt65sync_pctile(savg, WSJTX_JT65SYNC_NSZ, 28),
+            vec->pct[0], PCT_ABS, PCT_REL) &&
+        closetol(wsjtx_jt65sync_pctile(savg, WSJTX_JT65SYNC_NSZ, 35),
+            vec->pct[1], PCT_ABS, PCT_REL) &&
+        closetol(wsjtx_jt65sync_pctile(savg, WSJTX_JT65SYNC_NSZ, 50),
+            vec->pct[2], PCT_ABS, PCT_REL);
+    report(name, "pct", ok);
+}
+
+static void symspec_case(const char *name, const jt65sync_vec_t *vec,
+    const jt65sync_search_vec_t *svec)
+{
+    wsjtx_jt65sync_t *s = wsjtx_jt65sync_alloc();
+    wsjtx_jt65sync_pattern_t pat;
+    const float *savg;
+    double sum = 0.0;
+    float min, max;
+    char label[64];
+    int i, j, k, ok;
+
+    for (i = 0; i < WSJTX_SYNTH_N; i++)
+        dd[i] = (float)pcm[i];
+    snprintf(label, sizeof(label), "%s alloc", name);
+    check(label, s != NULL);
+    if (s == NULL)
+        return;
+    snprintf(label, sizeof(label), "%s nqsym", name);
+    check(label, wsjtx_jt65sync_symspec(s, dd, WSJTX_SYNTH_N) == vec->nqsym);
+    snprintf(label, sizeof(label), "%s dfref", name);
+    check(label, wsjtx_jt65sync_dfref(s) == 12000.0f / 8192.0f);
+    savg = wsjtx_jt65sync_savg(s);
+    min = savg[0];
+    max = savg[0];
+    for (i = 0; i < WSJTX_JT65SYNC_NSZ; i++) {
+        sum += savg[i];
+        if (savg[i] < min)
+            min = savg[i];
+        if (savg[i] > max)
+            max = savg[i];
+    }
+    worst_abs = 0.0f;
+    worst_rel = 0.0f;
+    ok = fabs(sum - vec->savg_sum) <= SUM_ABS + SUM_REL * fabs(vec->savg_sum);
+    if (!ok) {
+        printf("WORST %s sum: got %.9g want %.9g\n", name, sum, vec->savg_sum);
+    }
+    snprintf(label, sizeof(label), "%s savg sum", name);
+    check(label, ok);
+    worst_abs = 0.0f;
+    worst_rel = 0.0f;
+    ok = closef(min, vec->savg_min) && closef(max, vec->savg_max);
+    report(name, "savg minmax", ok);
+    worst_abs = 0.0f;
+    worst_rel = 0.0f;
+    ok = 1;
+    for (k = 0; k < 54; k++) {
+        if (!closef(savg[k * 64], vec->savg_stride[k]))
+            ok = 0;
+    }
+    report(name, "savg stride", ok);
+    worst_abs = 0.0f;
+    worst_rel = 0.0f;
+    ok = 1;
+    for (k = 0; k < 35; k++) {
+        double rsum = 0.0;
+        float rmin, rmax;
+
+        j = k * 16;
+        rmin = wsjtx_jt65sync_ss(s, j, 0);
+        rmax = rmin;
+        for (i = 0; i < WSJTX_JT65SYNC_NSZ; i++) {
+            float v = wsjtx_jt65sync_ss(s, j, i);
+
+            rsum += v;
+            if (v < rmin)
+                rmin = v;
+            if (v > rmax)
+                rmax = v;
+        }
+        if (fabs(rsum - vec->rowsum[k]) >
+            SUM_ABS + SUM_REL * fabs(vec->rowsum[k]))
+            ok = 0;
+        if (!closef(rmin, vec->rowmin[k]))
+            ok = 0;
+        if (!closef(rmax, vec->rowmax[k]))
+            ok = 0;
+    }
+    report(name, "ss rows", ok);
+    worst_abs = 0.0f;
+    worst_rel = 0.0f;
+    ok = closef(wsjtx_jt65sync_ss(s, 0, 0), vec->corn[0]) &&
+        closef(wsjtx_jt65sync_ss(s, 0, WSJTX_JT65SYNC_NSZ - 1),
+            vec->corn[1]) &&
+        closef(wsjtx_jt65sync_ss(s, vec->nqsym - 1, 0), vec->corn[2]) &&
+        closef(wsjtx_jt65sync_ss(s, vec->nqsym - 1, WSJTX_JT65SYNC_NSZ - 1),
+            vec->corn[3]);
+    report(name, "ss corners", ok);
+    wsjtx_jt65sync_setup(&pat);
+    xcor_case(name, s, &pat, svec);
+    search_case(name, s, &pat, svec);
+    wsjtx_jt65sync_free(s);
+}
+
+static void symspecs(void)
+{
+    wsjtx_jt65code_t *code = wsjtx_jt65code_alloc();
+
+    wsjtx_synth_tone(1500.0f, 10000.0f, pcm);
+    symspec_case("tone", &jt65sync_vec_tone, &jt65sync_search_tone);
+    wsjtx_synth_noise(12345u, pcm);
+    symspec_case("noise", &jt65sync_vec_noise, &jt65sync_search_noise);
+    wsjtx_synth_jt65(code, "KA1ABC WB9XYZ EN34", 1500.0f, -15.0f, 0.0f,
+        0.0f, 999u, pcm);
+    symspec_case("jt65", &jt65sync_vec_jt65, &jt65sync_search_jt65);
+    wsjtx_synth_jt65(code, "KA1ABC WB9XYZ OOO", 1500.0f, -15.0f, 0.0f,
+        0.0f, 777u, pcm);
+    symspec_case("ooo", &jt65sync_vec_ooo, &jt65sync_search_ooo);
+    wsjtx_jt65code_free(code);
+}
+
 int main(void)
 {
     patterns();
     utils();
     slopes();
+    symspecs();
     return fails ? 1 : 0;
 }

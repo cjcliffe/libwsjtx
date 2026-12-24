@@ -2,6 +2,7 @@
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
+#include <wsjtx/fft.h>
 #include <wsjtx/jt65sync.h>
 
 /* Synchronizing pattern from setup65. */
@@ -193,4 +194,274 @@ float wsjtx_jt65sync_pctile(const float *x, int npts, int npct)
     xpct = tmp[j - 1];
     free(tmp);
     return xpct;
+}
+
+struct wsjtx_jt65sync {
+    wsjtx_fft_t *plan;
+    /* Column-major spectra: column i holds MAXQSYM time rows. */
+    float *ss;
+    float *savg;
+    float *ref;
+    float *x;
+    float *mag;
+    float *stmp;
+    float *ccfblue;
+    float *ccfred;
+    int nqsym;
+    float dfref;
+};
+
+wsjtx_jt65sync_t *wsjtx_jt65sync_alloc(void)
+{
+    wsjtx_jt65sync_t *s = (wsjtx_jt65sync_t *)calloc(1, sizeof(*s));
+
+    if (s == NULL)
+        return NULL;
+    s->plan = wsjtx_fft_alloc(WSJTX_JT65SYNC_NFFT);
+    s->ss = (float *)malloc(
+        (size_t)WSJTX_JT65SYNC_NSZ * WSJTX_JT65SYNC_MAXQSYM * sizeof(float));
+    s->savg = (float *)malloc((size_t)WSJTX_JT65SYNC_NSZ * sizeof(float));
+    s->ref = (float *)malloc((size_t)WSJTX_JT65SYNC_NSZ * sizeof(float));
+    s->x = (float *)malloc((size_t)WSJTX_JT65SYNC_NFFT * sizeof(float));
+    s->mag = (float *)malloc(
+        (size_t)(WSJTX_JT65SYNC_NFFT / 2 + 1) * sizeof(float));
+    s->stmp = (float *)malloc((size_t)WSJTX_JT65SYNC_NSZ * sizeof(float));
+    s->ccfblue = (float *)malloc((size_t)WSJTX_JT65SYNC_NLAG * sizeof(float));
+    s->ccfred = (float *)malloc((size_t)WSJTX_JT65SYNC_NSZ * sizeof(float));
+    if (s->plan == NULL || s->ss == NULL || s->savg == NULL ||
+        s->ref == NULL || s->x == NULL || s->mag == NULL ||
+        s->stmp == NULL || s->ccfblue == NULL || s->ccfred == NULL) {
+        wsjtx_jt65sync_free(s);
+        return NULL;
+    }
+    return s;
+}
+
+void wsjtx_jt65sync_free(wsjtx_jt65sync_t *s)
+{
+    if (s == NULL)
+        return;
+    wsjtx_fft_free(s->plan);
+    free(s->ss);
+    free(s->savg);
+    free(s->ref);
+    free(s->x);
+    free(s->mag);
+    free(s->stmp);
+    free(s->ccfblue);
+    free(s->ccfred);
+    free(s);
+}
+
+int wsjtx_jt65sync_nqsym(const wsjtx_jt65sync_t *s)
+{
+    return s->nqsym;
+}
+
+const float *wsjtx_jt65sync_savg(const wsjtx_jt65sync_t *s)
+{
+    return s->savg;
+}
+
+float wsjtx_jt65sync_dfref(const wsjtx_jt65sync_t *s)
+{
+    return s->dfref;
+}
+
+float wsjtx_jt65sync_ss(const wsjtx_jt65sync_t *s, int j, int i)
+{
+    return s->ss[(size_t)i * WSJTX_JT65SYNC_MAXQSYM + j];
+}
+
+/* Flattening reference from flat65. ss is column-major with nrows
+ * live rows per column; ref needs NSZ entries. */
+static void jt65sync_flat(const float *ss, int nrows, float *stmp, float *ref)
+{
+    int i;
+
+    for (i = 0; i < WSJTX_JT65SYNC_NSZ; i++)
+        stmp[i] = wsjtx_jt65sync_pctile(
+            ss + (size_t)i * WSJTX_JT65SYNC_MAXQSYM, nrows, 28);
+    for (i = 16; i <= 3395; i++)
+        ref[i] = wsjtx_jt65sync_pctile(stmp + i - 16, 33, 28);
+    for (i = 0; i < 16; i++)
+        ref[i] = ref[16];
+    for (i = 3396; i < WSJTX_JT65SYNC_NSZ; i++)
+        ref[i] = ref[3395];
+    for (i = 0; i < WSJTX_JT65SYNC_NSZ; i++)
+        ref[i] *= 4.0f;
+}
+
+int wsjtx_jt65sync_symspec(wsjtx_jt65sync_t *s, const float *dd, int npts)
+{
+    double hstep = 2048.0 * 12000.0 / 11025.0;
+    float qstep = (float)(hstep / 2.0);
+    int nqsym = (int)((npts - WSJTX_JT65SYNC_NFFT) / qstep);
+    int nhsym = (int)((npts - WSJTX_JT65SYNC_NFFT) / hstep);
+    int i, j;
+
+    if (nqsym > WSJTX_JT65SYNC_MAXQSYM)
+        nqsym = WSJTX_JT65SYNC_MAXQSYM;
+    s->nqsym = nqsym;
+    s->dfref = 12000.0f / WSJTX_JT65SYNC_NFFT;
+    memset(s->savg, 0, (size_t)WSJTX_JT65SYNC_NSZ * sizeof(float));
+    for (j = 0; j < nqsym; j++) {
+        int i0 = (int)(j * qstep);
+
+        for (i = 0; i < WSJTX_JT65SYNC_NFFT; i++) {
+            float w = i < 4458 ? 1.0f : 0.0f;
+
+            s->x[i] = 1.0e-3f * w * dd[i0 + i];
+        }
+        wsjtx_fft_forward_mag2(s->plan, s->x, s->mag);
+        for (i = 0; i < WSJTX_JT65SYNC_NSZ; i++) {
+            float p = s->mag[i + 1];
+
+            s->ss[(size_t)i * WSJTX_JT65SYNC_MAXQSYM + j] = p;
+            s->savg[i] += p;
+        }
+    }
+    for (i = 0; i < WSJTX_JT65SYNC_NSZ; i++)
+        s->savg[i] /= nhsym;
+    jt65sync_flat(s->ss, nqsym, s->stmp, s->ref);
+    for (i = 0; i < WSJTX_JT65SYNC_NSZ; i++)
+        s->savg[i] /= s->ref[i];
+    for (j = 0; j < nqsym; j++) {
+        for (i = 0; i < WSJTX_JT65SYNC_NSZ; i++)
+            s->ss[(size_t)i * WSJTX_JT65SYNC_MAXQSYM + j] /= s->ref[i];
+    }
+    return nqsym;
+}
+
+void wsjtx_jt65sync_xcor(wsjtx_jt65sync_t *s,
+    const wsjtx_jt65sync_pattern_t *pat, int ipk, float *ccf,
+    float *ccf0, int *lagpk, float *flip, float fdot, int nrobust)
+{
+    float a[WSJTX_JT65SYNC_MAXQSYM];
+    float df = 12000.0f / 8192.0f;
+    float dtstep = 0.25f / df;
+    float fac = dtstep / (60.0f * df);
+    float ccfmax = 0.0f;
+    float ccfmin = 0.0f;
+    int nsteps = s->nqsym;
+    int lagmin = 0;
+    int lag, i, j;
+
+    /* Upstream leaves out-of-range cells uninitialized; zero them. */
+    for (j = 0; j < nsteps; j++)
+        a[j] = 0.0f;
+    for (j = 1; j <= nsteps; j++) {
+        float drift = (j - nsteps / 2) * fdot * fac;
+        int ii = (int)(drift >= 0.0f ? drift + 0.5f : drift - 0.5f) + ipk;
+
+        if (ii >= 1 && ii <= WSJTX_JT65SYNC_NSZ)
+            a[j - 1] = s->ss[(size_t)(ii - 1) * WSJTX_JT65SYNC_MAXQSYM +
+                j - 1];
+    }
+    if (nrobust == 1) {
+        float xmed = wsjtx_jt65sync_pctile(a, nsteps, 50);
+
+        for (j = 0; j < nsteps; j++)
+            a[j] = a[j] >= xmed ? 1.0f : -1.0f;
+    }
+    *lagpk = WSJTX_JT65SYNC_LAG1;
+    for (lag = WSJTX_JT65SYNC_LAG1; lag <= WSJTX_JT65SYNC_LAG2; lag++) {
+        float x = 0.0f;
+
+        for (i = 0; i < WSJTX_JT65_NSYM; i++) {
+            j = 4 * i + lag;
+            if (j >= 0 && j < nsteps)
+                x += a[j] * pat->pr[i];
+        }
+        ccf[lag - WSJTX_JT65SYNC_LAG1] = 2.0f * x;
+        if (ccf[lag - WSJTX_JT65SYNC_LAG1] > ccfmax) {
+            ccfmax = ccf[lag - WSJTX_JT65SYNC_LAG1];
+            *lagpk = lag;
+        }
+        if (ccf[lag - WSJTX_JT65SYNC_LAG1] < ccfmin) {
+            ccfmin = ccf[lag - WSJTX_JT65SYNC_LAG1];
+            lagmin = lag;
+        }
+    }
+    *ccf0 = ccfmax;
+    *flip = 1.0f;
+    if (-ccfmin > ccfmax) {
+        for (lag = WSJTX_JT65SYNC_LAG1; lag <= WSJTX_JT65SYNC_LAG2; lag++)
+            ccf[lag - WSJTX_JT65SYNC_LAG1] = -ccf[lag - WSJTX_JT65SYNC_LAG1];
+        *lagpk = lagmin;
+        *ccf0 = -ccfmin;
+        *flip = -1.0f;
+    }
+}
+
+int wsjtx_jt65sync_search(wsjtx_jt65sync_t *s,
+    const wsjtx_jt65sync_pattern_t *pat, int nfa, int nfb,
+    float thresh, int nrobust, wsjtx_jt65sync_cand_t *ca, int maxcand)
+{
+    float df = 12000.0f / 8192.0f;
+    int ia = (int)(nfa / df + 0.5f);
+    int ib = (int)(nfb / df + 0.5f);
+    int lim = maxcand < WSJTX_JT65SYNC_MAXCAND ?
+        maxcand : WSJTX_JT65SYNC_MAXCAND;
+    float ccfmax = 0.0f;
+    float xmed;
+    int ncand = 0;
+    int i1;
+
+    if (lim <= 0)
+        return 0;
+    if (ia < 2)
+        ia = 2;
+    if (ib > WSJTX_JT65SYNC_NSZ - 1)
+        ib = WSJTX_JT65SYNC_NSZ - 1;
+    memset(s->ccfblue, 0, (size_t)WSJTX_JT65SYNC_NLAG * sizeof(float));
+    memset(s->ccfred, 0, (size_t)WSJTX_JT65SYNC_NSZ * sizeof(float));
+    for (i1 = ia; i1 <= ib; i1++) {
+        float ccf0, flip;
+        int lagpk0;
+
+        wsjtx_jt65sync_xcor(s, pat, i1, s->ccfblue, &ccf0, &lagpk0,
+            &flip, 0.0f, nrobust);
+        wsjtx_jt65sync_slope(s->ccfblue, WSJTX_JT65SYNC_NLAG,
+            (float)lagpk0 - WSJTX_JT65SYNC_LAG1 + 1.0f);
+        s->ccfred[i1 - 1] = s->ccfblue[lagpk0 - WSJTX_JT65SYNC_LAG1];
+        if (s->ccfred[i1 - 1] > ccfmax)
+            ccfmax = s->ccfred[i1 - 1];
+    }
+    xmed = wsjtx_jt65sync_pctile(s->ccfred + ia - 1, ib - ia + 1, 35);
+    for (i1 = ia; i1 <= ib; i1++)
+        s->ccfred[i1 - 1] -= xmed;
+    s->ccfred[ia - 2] = s->ccfred[ia - 1];
+    s->ccfred[ib] = s->ccfred[ib - 1];
+    for (i1 = ia; i1 <= ib; i1++) {
+        if (s->ccfred[i1 - 1] >= thresh &&
+            s->ccfred[i1 - 1] > s->ccfred[i1 - 2] &&
+            s->ccfred[i1 - 1] > s->ccfred[i1]) {
+            float ccf0, flip, xlag, dx2;
+            int lagpk;
+
+            wsjtx_jt65sync_xcor(s, pat, i1, s->ccfblue, &ccf0, &lagpk,
+                &flip, 0.0f, nrobust);
+            wsjtx_jt65sync_slope(s->ccfblue, WSJTX_JT65SYNC_NLAG,
+                (float)lagpk - WSJTX_JT65SYNC_LAG1 + 1.0f);
+            xlag = (float)lagpk;
+            /* Upstream feeds the pass-one global peak as the
+             * parabola center rather than this bin's peak. */
+            if (lagpk > WSJTX_JT65SYNC_LAG1 &&
+                lagpk < WSJTX_JT65SYNC_LAG2) {
+                wsjtx_jt65sync_peakup(
+                    s->ccfblue[lagpk - 1 - WSJTX_JT65SYNC_LAG1], ccfmax,
+                    s->ccfblue[lagpk + 1 - WSJTX_JT65SYNC_LAG1], &dx2);
+                xlag = lagpk + dx2;
+            }
+            ca[ncand].freq = i1 * df;
+            ca[ncand].dt = xlag * 1024.0f / 11025.0f;
+            ca[ncand].sync = s->ccfred[i1 - 1];
+            ca[ncand].flip = flip;
+            ncand++;
+        }
+        if (ncand == lim)
+            break;
+    }
+    return ncand;
 }

@@ -1,0 +1,124 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+#include <math.h>
+#include <string.h>
+#include <wsjtx/jt65sync.h>
+#include "synth.h"
+
+#define SYNTH_RATE 12000
+#define SYNTH_RMS 100.0f
+/* Exact sigma of the two-uniform LCG noise below. */
+#define SYNTH_NOISE_SIGMA 1337.523f
+
+static uint32_t synth_lcg;
+
+static int synth_quant(float x)
+{
+    float r = x >= 0.0f ? x + 0.5f : x - 0.5f;
+
+    if (r > 32767.0f)
+        r = 32767.0f;
+    if (r < -32768.0f)
+        r = -32768.0f;
+    return (int)r;
+}
+
+static float synth_noise(void)
+{
+    uint32_t a, b;
+
+    synth_lcg = 1664525u * synth_lcg + 1013904223u;
+    a = synth_lcg >> 16;
+    synth_lcg = 1664525u * synth_lcg + 1013904223u;
+    b = synth_lcg >> 16;
+    return ((int)a + (int)b - 65535) * 0.05f / SYNTH_NOISE_SIGMA;
+}
+
+void wsjtx_synth_tone(float f, float a, int16_t *out)
+{
+    int n;
+
+    for (n = 0; n < WSJTX_SYNTH_N; n++) {
+        float v = a * sinf(2.0f * 3.14159265f * f * n / SYNTH_RATE);
+
+        out[n] = (int16_t)synth_quant(v);
+    }
+}
+
+void wsjtx_synth_noise(uint32_t seed, int16_t *out)
+{
+    int n;
+
+    synth_lcg = seed;
+    for (n = 0; n < WSJTX_SYNTH_N; n++)
+        out[n] = (int16_t)synth_quant(SYNTH_RMS * synth_noise());
+}
+
+void wsjtx_synth_jt65(wsjtx_jt65code_t *code, const char *msg, float f0,
+    float snrdb, float xdt, float drift, uint32_t seed, int16_t *out)
+{
+    static const double baud = 11025.0 / 4096.0;
+    wsjtx_jt65sync_pattern_t pat;
+    char image[23], cok[4];
+    int dgen[12], sent[63], itone[126], nprc[126];
+    int n, j, k, isym, nspecial, itype, nprc_test;
+    double dt = 1.0 / SYNTH_RATE;
+    double twopi = 8.0 * atan(1.0);
+    double phi = 0.0;
+    float sps = (float)(SYNTH_RATE / baud);
+    float ratio = 2500.0f / (SYNTH_RATE / 2.0f);
+    float sig = sqrtf(2.0f * ratio) * powf(10.0f, 0.05f * snrdb);
+    float flip;
+    int i;
+
+    memset(image, ' ', 22);
+    memcpy(image, msg, strlen(msg));
+    image[22] = '\0';
+    wsjtx_jt65code_format(image);
+    wsjtx_jt65code_check(image, cok, &nspecial, &flip);
+    wsjtx_jt65code_pack(code, image, dgen, &itype);
+    wsjtx_jt65code_rs_encode(code, dgen, sent);
+    wsjtx_jt65code_interleave(sent, 1);
+    wsjtx_jt65code_gray(sent, 63, 1);
+    wsjtx_jt65sync_setup(&pat);
+    memset(nprc, 0, sizeof(nprc));
+    for (i = 0; i < 63; i++)
+        nprc[pat.mdat2[i] - 1] = 1;
+
+    nprc_test = 0;
+    if (strlen(msg) > 10 &&
+        memcmp(msg + strlen(msg) - 4, " OOO", 4) == 0)
+        nprc_test = 1;
+    k = 0;
+    for (j = 0; j < 126; j++) {
+        if (nprc[j] == nprc_test) {
+            itone[j] = sent[k] + 2;
+            k++;
+        } else {
+            itone[j] = 0;
+        }
+    }
+
+    synth_lcg = seed;
+    k = (int)(SYNTH_RATE + xdt * SYNTH_RATE);
+    for (n = 0; n < WSJTX_SYNTH_N; n++)
+        out[n] = 0;
+    for (i = 1; i <= WSJTX_SYNTH_N; i++) {
+        double freq, dphi;
+        float xphi, v;
+
+        isym = (int)floorf((float)i / sps) + 1;
+        if (isym > 126)
+            break;
+        freq = f0 + (drift / 60.0) * (i - WSJTX_SYNTH_N / 2) * dt +
+            itone[isym - 1] * baud;
+        dphi = twopi * freq * dt;
+        phi += dphi;
+        if (phi > twopi)
+            phi -= twopi;
+        xphi = (float)phi;
+        v = sig * sinf(xphi) + synth_noise();
+        k++;
+        if (k >= 1 && k <= WSJTX_SYNTH_N)
+            out[k - 1] = (int16_t)synth_quant(SYNTH_RMS * v);
+    }
+}
