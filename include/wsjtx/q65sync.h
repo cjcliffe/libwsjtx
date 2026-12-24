@@ -54,6 +54,11 @@ void wsjtx_q65sync_symspec(wsjtx_q65sync_t *s, const int16_t *iwave,
 /** Clear one averaging plane and its count. */
 void wsjtx_q65sync_clravg(wsjtx_q65sync_t *s, int iseq);
 
+/** Recompute the lag range for a new EME delay flag
+ *  without touching spectra, curves, or averages. */
+void wsjtx_q65sync_set_emedelay(wsjtx_q65sync_t *s,
+    float emedelay);
+
 /** Correlate the 22 sync symbols over frequency, lag, and
  *  drift. iavg 0 searches the live spectra into the single
  *  curve, otherwise the iseq average into the average curve.

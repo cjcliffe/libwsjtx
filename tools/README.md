@@ -8,3 +8,12 @@ Developer utilities, built with the tests:
   resampling to 12 kHz as needed. Accepts `-f lo,hi` (search
   range), `-m minsync`, `-t ntrials`, `-a naggressive`,
   `-M mode` (1/A, 2/B, or 4/C), and `-p passes` (1-4).
+- `q65decode <file.wav>` — decodes one Q65 period from a WAV
+  file, resampling to 12 kHz as needed; longer input
+  decodes the first period. Accepts `-T period`
+  (15/30/60/120/300), `-M submode` (A-D), `-f fqso`,
+  `-t ntol`, `-r fa,fb`, `-d depth` (1-3), `-D maxdrift`
+  (0-49), `-u nutc`, `-e emedelay`, `-c` (clear averages),
+  `-m mycall`, and `-h hiscall`. Prints nutc, sync SNR,
+  integer SNR, time offset, frequency, dB SNR, message,
+  and decode flag per row.

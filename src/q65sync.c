@@ -206,6 +206,14 @@ void wsjtx_q65sync_clravg(wsjtx_q65sync_t *s, int iseq)
     s->navg[iseq] = 0;
 }
 
+void wsjtx_q65sync_set_emedelay(wsjtx_q65sync_t *s,
+    float emedelay)
+{
+    s->lag2 = (int)(1.0f / s->dtstep + 0.9999f);
+    if (s->nsps >= 3600 && emedelay > 0.0f)
+        s->lag2 = (int)(5.5f / s->dtstep + 0.9999f);
+}
+
 void wsjtx_q65sync_indexx(const float *arr, int n, int *indx)
 {
     int i, indxt, ir, itemp, j, jstack, k, l;

@@ -17,6 +17,12 @@ averaging (`jt65code`, `jt65sync`, `jt65demod`, `jt65decode`,
 `jt65slot`, `jt65sub`). Hinted passes, single-decode
 narrowing, and VHF shorthand stay out. Try
 `tools/jt65decode <file.wav>` on a JT65 recording.
+Q65 submodes A-D decode end to end for 15-300 s periods:
+message layer, sync search, demodulation, message decode,
+and slot orchestration (`jt77code`, `q65code`, `q65sync`,
+`q65decode`, `q65slot`). A-priori passes, averaged decodes,
+contest handling, the drift retry stage, and submode E stay
+out. Try `tools/q65decode <file.wav>` on a Q65 recording.
 
 ## Layout
 

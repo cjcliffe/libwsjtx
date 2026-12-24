@@ -3,16 +3,18 @@
 #ifndef WSJTX_Q65DECODE_H
 #define WSJTX_Q65DECODE_H
 
+#include <wsjtx/complex.h>
 #include <wsjtx/jt77code.h>
 #include <wsjtx/q65sync.h>
 
 /** Q65 demodulation and decode: synchronized data-energy
  *  extraction, birdie zapping, fast-fading intrinsics, QRA
- *  decode over the Doppler-spread loop, and the SNR report.
- *  Mirrors q65_s1_to_s3, q65_bzap, q65_dec2, the q65_dec_q012
- *  single pass, and q65_snr. A-priori passes stay out;
- *  AP inputs exist for the depth units and are tested
- *  zeroed. */
+ *  decode over the Doppler-spread loop, the analytic-signal
+ *  refinement loops, and the SNR report. Mirrors
+ *  q65_s1_to_s3, q65_bzap, q65_dec2, the q65_dec_q012 single
+ *  pass, q65_snr, twkfreq, spec64, and q65_loops. A-priori
+ *  passes stay out; AP inputs exist for the depth units
+ *  and are tested zeroed. */
 
 /** Data symbols per frame, symbols per transmission,
  *  alphabet size, message integers, and message chars. */
@@ -89,6 +91,47 @@ void wsjtx_q65decode_run(wsjtx_q65decode_t *d, wsjtx_jt77code_t *c,
 float wsjtx_q65decode_snr(wsjtx_q65decode_t *d,
     const wsjtx_q65sync_t *s, const int dat4[WSJTX_Q65DECODE_DAT4],
     float dtdec, float f0dec);
+
+/** Message integers to 77 channel bits: twelve 6-bit
+ *  values plus the top five bits of the last, no
+ *  terminator. */
+void wsjtx_q65decode_c77(const int dat4[WSJTX_Q65DECODE_DAT4],
+    char c77[77]);
+
+/** Mix the analytic signal by the frequency polynomial:
+ *  a holds Hz, Hz drift, and Hz curvature. Needs no
+ *  workspace. In and out may alias. */
+void wsjtx_q65decode_twkfreq(const wsjtx_complex_f *in,
+    wsjtx_complex_f *out, int npts, float fsample,
+    const float a[3]);
+
+/** Symbol spectra of one frame aligned at sample jpk of the
+ *  analytic signal into the workspace grid, equalized by
+ *  the smoothed passband shape. Layout matches extract. An
+ *  empty alignment window reads defined zeros where
+ *  upstream writes out of bounds. */
+void wsjtx_q65decode_spec64(wsjtx_q65decode_t *d,
+    const wsjtx_complex_f *c0, int npts, int jpk);
+
+/** Refinement loops over frequency, time, and spread around
+ *  the candidate: mix, align, decode, and keep the winning
+ *  refinement. c00 holds the npts2 analytic samples; c0
+ *  takes npts2 scratch. xdt1 and f1 take the refined
+ *  estimates, preset to the inputs; snr2 takes the dB SNR
+ *  and is left alone on failure. dat4 takes the message
+ *  integers and stays as passed on failure. idec takes
+ *  iaptype on success, -1 on failure. ibw_out takes the
+ *  winning spread, or ibwb + 1 when nothing decoded.
+ *  irc_out takes the last attempt code. The best triple
+ *  takes the winning grid point, zeros on failure. */
+void wsjtx_q65decode_loops(wsjtx_q65decode_t *d, wsjtx_jt77code_t *c,
+    const wsjtx_complex_f *c00, wsjtx_complex_f *c0, int npts2,
+    int ndepth, int jpk0, float xdt0, float f0, float drift,
+    const int apmask[WSJTX_Q65DECODE_DAT4],
+    const int apsymbols[WSJTX_Q65DECODE_DAT4], int iaptype,
+    float *xdt1, float *f1, float *snr2,
+    int dat4[WSJTX_Q65DECODE_DAT4], int *idec, int *ibw_out,
+    int *irc_out, int *idfbest, int *idtbest, int *ndistbest);
 
 /** Bins per data symbol from setup. */
 int wsjtx_q65decode_LL(const wsjtx_q65decode_t *d);
