@@ -18,6 +18,7 @@ No decoder modes ported yet.
 - `src/` — module implementations plus shared DSP helpers
 - `external/` — pristine third-party sources with license and version pin
 - `tests/` — test programs registered with CTest
+- `tools/` — developer utilities built with the tests
 - `vectors/` — reference audio and expected decoder output
 - `docs/` — API conventions and porting notes
 

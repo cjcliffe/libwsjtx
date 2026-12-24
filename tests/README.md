@@ -7,3 +7,6 @@ on failure, registered with CTest in `CMakeLists.txt`. Run them with:
 
 Decoder tests consume reference vectors from `vectors/` and compare
 decoder output against the expected transcripts stored alongside them.
+
+Shared test support lives alongside the tests (`wav.c`, built as the
+`wavutil` library).

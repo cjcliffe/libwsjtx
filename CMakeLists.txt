@@ -7,6 +7,12 @@ set(CMAKE_C_EXTENSIONS OFF)
 
 option(WSJTX_BUILD_TESTS "Build libwsjtx tests" ON)
 
+if(MSVC)
+    set(WSJTX_STRICT_FLAGS /W4 /WX)
+else()
+    set(WSJTX_STRICT_FLAGS -Wall -Wextra -Werror)
+endif()
+
 add_library(kissfft STATIC
     external/kissfft/kiss_fft.c
     external/kissfft/kiss_fftr.c
@@ -32,13 +38,10 @@ if(UNIX)
     target_link_libraries(wsjtx PUBLIC m)
 endif()
 
-if(MSVC)
-    target_compile_options(wsjtx PRIVATE /W4 /WX)
-else()
-    target_compile_options(wsjtx PRIVATE -Wall -Wextra -Werror)
-endif()
+target_compile_options(wsjtx PRIVATE ${WSJTX_STRICT_FLAGS})
 
 if(WSJTX_BUILD_TESTS)
     enable_testing()
     add_subdirectory(tests)
+    add_subdirectory(tools)
 endif()

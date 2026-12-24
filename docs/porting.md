@@ -23,8 +23,8 @@ One subdirectory per mode under `vectors/`. Each case is a pair:
 - `<name>.txt` — the exact expected decoder output, produced by the
   upstream WSJT-X release
 
-A WAV reader test helper arrives with the first ported mode; later
-modes reuse it.
+The shared test helper (`tests/wav.c`) reads reference audio, and
+`tools/wavinfo` inspects a vector from the command line.
 
 ## Test bar
 
