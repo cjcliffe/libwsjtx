@@ -9,6 +9,10 @@
 #define SYNTH_RMS 100.0f
 /* Exact sigma of the two-uniform LCG noise below. */
 #define SYNTH_NOISE_SIGMA 1337.523f
+#define FT8_NSPS 1920
+#define FT8_NSYM 79
+#define FT8_NTAB 65536
+#define FT8_NWAVE (FT8_NSYM * FT8_NSPS)
 
 static uint32_t synth_lcg;
 
@@ -220,4 +224,120 @@ void wsjtx_synth_q65mix(const int *itone1, float f1, float snr1,
         out[n] = (int16_t)(((int)sa[n] + (int)sb[n]) / 2);
     free(sa);
     free(sb);
+}
+
+static float synth_gfsk(float bt, float t, float c)
+{
+    return 0.5f * (erff(c * bt * (t + 0.5f)) -
+        erff(c * bt * (t - 0.5f)));
+}
+
+void wsjtx_synth_ft8(const int *itone, float f0, float snrdb,
+    float xdt, uint32_t seed, int16_t *out)
+{
+    float pi = 4.0f * atanf(1.0f);
+    float twopi = 2.0f * pi;
+    float dt = 1.0f / SYNTH_RATE;
+    float bt = 2.0f;
+    float c = pi * sqrtf(2.0f / logf(2.0f));
+    float dphi_peak = twopi / (float)FT8_NSPS;
+    float sig = sqrtf(2.0f * 2500.0f / 6000.0f) *
+        powf(10.0f, 0.05f * snrdb);
+    float *dphi = (float *)calloc(
+        (size_t)(FT8_NSYM + 2) * FT8_NSPS, sizeof(float));
+    float *ctabi = (float *)malloc(
+        (size_t)FT8_NTAB * sizeof(float));
+    float *wave = (float *)malloc(
+        (size_t)FT8_NWAVE * sizeof(float));
+    float *full = (float *)malloc(
+        (size_t)WSJTX_SYNTH_FT8N * sizeof(float));
+    int shift = (int)((xdt + 0.5f) * SYNTH_RATE +
+        (xdt + 0.5f >= 0.0f ? 0.5f : -0.5f));
+    float phi = 0.0f, peak = 0.0f, fac;
+    int clean = snrdb >= 90.0f;
+    int i, j, k, n;
+
+    if (snrdb > 90.0f)
+        sig = 1.0f;
+    if (dphi == NULL || ctabi == NULL || wave == NULL ||
+        full == NULL) {
+        memset(out, 0, (size_t)WSJTX_SYNTH_FT8N * sizeof(*out));
+        free(dphi);
+        free(ctabi);
+        free(wave);
+        free(full);
+        return;
+    }
+    for (i = 0; i < FT8_NTAB; i++) {
+        float p = (float)i * twopi / (float)FT8_NTAB;
+
+        ctabi[i] = sinf(p);
+    }
+    for (j = 0; j < FT8_NSYM; j++) {
+        int ib = j * FT8_NSPS;
+
+        for (i = 0; i < 3 * FT8_NSPS; i++) {
+            float tt = ((float)i + 1.0f - 1.5f * FT8_NSPS) /
+                (float)FT8_NSPS;
+
+            dphi[ib + i] += dphi_peak *
+                synth_gfsk(bt, tt, c) * (float)itone[j];
+        }
+    }
+    for (i = 0; i < 2 * FT8_NSPS; i++) {
+        float tt = ((float)(FT8_NSPS + i) + 1.0f -
+            1.5f * FT8_NSPS) / (float)FT8_NSPS;
+
+        dphi[i] += dphi_peak * synth_gfsk(bt, tt, c) *
+            (float)itone[0];
+    }
+    for (i = 0; i < 2 * FT8_NSPS; i++) {
+        float tt = ((float)i + 1.0f - 1.5f * FT8_NSPS) /
+            (float)FT8_NSPS;
+
+        dphi[FT8_NSYM * FT8_NSPS + i] += dphi_peak *
+            synth_gfsk(bt, tt, c) *
+            (float)itone[FT8_NSYM - 1];
+    }
+    for (i = 0; i < (FT8_NSYM + 2) * FT8_NSPS; i++)
+        dphi[i] += twopi * f0 * dt;
+    for (k = 0; k < FT8_NWAVE; k++) {
+        int ti;
+
+        j = FT8_NSPS + k;
+        ti = (int)((phi * (float)FT8_NTAB) / twopi);
+        wave[k] = ctabi[ti];
+        phi = fmodf(phi + dphi[j], twopi);
+    }
+    for (i = 0; i < FT8_NSPS / 8; i++) {
+        float w = (1.0f - cosf(twopi * (float)i /
+            (2.0f * (FT8_NSPS / 8)))) / 2.0f;
+
+        wave[i] *= w;
+        w = (1.0f + cosf(twopi * (float)i /
+            (2.0f * (FT8_NSPS / 8)))) / 2.0f;
+        wave[FT8_NWAVE - FT8_NSPS / 8 + i] *= w;
+    }
+    synth_lcg = seed;
+    for (n = 0; n < WSJTX_SYNTH_FT8N; n++) {
+        int src = (n - shift) % WSJTX_SYNTH_FT8N;
+        float v = 0.0f;
+
+        if (src < 0)
+            src += WSJTX_SYNTH_FT8N;
+        if (src < FT8_NWAVE)
+            v = sig * wave[src];
+        if (!clean)
+            v = (v + synth_noise()) * 100.0f;
+        else if (fabsf(v) > peak)
+            peak = fabsf(v);
+        full[n] = v;
+    }
+    fac = clean ? 32766.9f / peak : 1.0f;
+    for (n = 0; n < WSJTX_SYNTH_FT8N; n++)
+        out[n] = (int16_t)synth_quant(full[n] * fac);
+    free(dphi);
+    free(ctabi);
+    free(wave);
+    free(full);
 }

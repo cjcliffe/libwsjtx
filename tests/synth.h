@@ -49,4 +49,13 @@ void wsjtx_synth_q65mix(const int *itone1, float f1, float snr1,
     const int *itone2, float f2, float snr2, int ntrperiod, int mode65,
     uint32_t seed, int16_t *out);
 
+/** Render one 15 s FT8 period (180000 samples) from 79 channel
+ *  tones: GFSK pulse shaping with BT 2.0, table lookup,
+ *  envelope ramps, placement at xdt past the half-second
+ *  start, unit-variance noise, gain 100, or peak-normalized
+ *  when snrdb exceeds 90. */
+#define WSJTX_SYNTH_FT8N 180000
+void wsjtx_synth_ft8(const int *itone, float f0, float snrdb,
+    float xdt, uint32_t seed, int16_t *out);
+
 #endif
