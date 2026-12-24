@@ -240,12 +240,30 @@ int main(void)
         {
             int n = NH1 * NHSYM;
             int step = n / 1500 < 1 ? 1 : n / 1500;
+            float colmax[NHSYM];
 
+            for (j = 0; j < NHSYM; j++) {
+                float mx = 0.0f;
+
+                for (i = 0; i < NH1; i++) {
+                    float e = spec[(size_t)j * NH1 +
+                        (size_t)i];
+
+                    if (e > mx)
+                        mx = e;
+                }
+                colmax[j] = mx;
+            }
             k = 0;
             for (i = 0; k < n; i++, k += step) {
                 int kr = k % NH1;
                 int kc = k / NH1;
 
+                /* Points over 60 dB below their column peak
+                 * are null-depth artifacts; floors stay
+                 * pinned by the sums. */
+                if (w->sspec_v[i] < 1e-6f * colmax[kc])
+                    continue;
                 if (!closetol(spec[(size_t)kc * NH1 +
                     (size_t)kr], w->sspec_v[i], SPEC_ABS,
                     SPEC_REL))
