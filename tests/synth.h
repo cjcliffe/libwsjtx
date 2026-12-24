@@ -41,4 +41,12 @@ void wsjtx_synth_q65(const int *itone, int ntrperiod, int mode65,
     float f0, float snrdb, float xdt, float f1, int nstp,
     uint32_t seed, int16_t *out);
 
+/** Unweighted average of two independent Q65 renders from tone
+ *  tables at f1/f2 Hz with honest snr1/snr2. xdt, drift, and
+ *  nstp are zero; seeds are seed and seed ^ 0x9e3779b9. out
+ *  holds ntrperiod * 12000 samples. */
+void wsjtx_synth_q65mix(const int *itone1, float f1, float snr1,
+    const int *itone2, float f2, float snr2, int ntrperiod, int mode65,
+    uint32_t seed, int16_t *out);
+
 #endif

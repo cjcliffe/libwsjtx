@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 #include <math.h>
+#include <stdlib.h>
 #include <string.h>
 #include <wsjtx/jt65sync.h>
 #include "synth.h"
@@ -194,4 +195,29 @@ void wsjtx_synth_q65(const int *itone, int ntrperiod, int mode65,
         if (k >= 1 && k <= npts)
             out[k - 1] = (int16_t)synth_quant((float)(scale * v));
     }
+}
+
+void wsjtx_synth_q65mix(const int *itone1, float f1, float snr1,
+    const int *itone2, float f2, float snr2, int ntrperiod, int mode65,
+    uint32_t seed, int16_t *out)
+{
+    int npts = ntrperiod * SYNTH_RATE;
+    int16_t *sa = (int16_t *)malloc((size_t)npts * sizeof(*sa));
+    int16_t *sb = (int16_t *)malloc((size_t)npts * sizeof(*sb));
+    int n;
+
+    if (sa == NULL || sb == NULL) {
+        memset(out, 0, (size_t)npts * sizeof(*out));
+        free(sa);
+        free(sb);
+        return;
+    }
+    wsjtx_synth_q65(itone1, ntrperiod, mode65, f1, snr1, 0.0f, 0.0f,
+        0, seed, sa);
+    wsjtx_synth_q65(itone2, ntrperiod, mode65, f2, snr2, 0.0f, 0.0f,
+        0, seed ^ 0x9e3779b9u, sb);
+    for (n = 0; n < npts; n++)
+        out[n] = (int16_t)(((int)sa[n] + (int)sb[n]) / 2);
+    free(sa);
+    free(sb);
 }
