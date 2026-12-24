@@ -5,3 +5,5 @@ Copyright 2002 Phil Karn, KA9Q, under the GNU General Public License,
 used here under GPL-3.0-or-later.
 upstream: https://git.code.sf.net/p/wsjt/wsjtx
 commit: b4f9a431bcf6449df8f37b56de79d48b665b044c
+local: decode_rs.c sizes its workspace for 51 roots (MSVC rejects
+the upstream variable-length arrays) and declines larger codes.

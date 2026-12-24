@@ -33,12 +33,17 @@ int DECODE_RS(
     int deg_lambda, el, deg_omega;
     int i, j, r,k;
     DTYPE u,q,tmp,num1,num2,den,discr_r;
-    DTYPE lambda[NROOTS+1];	// Err+Eras Locator poly
+    DTYPE lambda[52];	// Err+Eras Locator poly
     static DTYPE s[51];					 // and syndrome poly
-    DTYPE b[NROOTS+1], t[NROOTS+1], omega[NROOTS+1];
-    DTYPE root[NROOTS], reg[NROOTS+1], loc[NROOTS];
+    DTYPE b[52], t[52], omega[52];
+    DTYPE root[51], reg[52], loc[51];
     int syn_error, count;
-    
+
+    /* Workspace above is fixed-size; the syndrome array already
+     * assumes 51 roots. */
+    if (rs->nroots > 51)
+        return -1;
+
     if( calc_syn ) {
         /* form the syndromes; i.e., evaluate data(x) at roots of g(x) */
         for(i=0;i<NROOTS;i++)
