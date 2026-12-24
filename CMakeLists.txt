@@ -37,6 +37,7 @@ add_library(wsjtx STATIC
     src/window.c
     src/resample.c
     src/jt65code.c
+    src/jt65sync.c
 )
 target_include_directories(wsjtx PUBLIC
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
