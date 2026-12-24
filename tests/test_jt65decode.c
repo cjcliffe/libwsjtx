@@ -45,9 +45,9 @@ static void decode_case(const char *name, const char *msg, float snrdb,
     int mrsym[63], mrprob[63], mr2sym[63], mr2prob[63];
     int correct[63], param[9], ap[12];
     char label[64], dmsg[23];
-    int i, j, k, n5, n6, ncand, kbest, nflip, ntry, nft, nhist;
+    int i, j, k, n5, n6, ncand, kbest, nflip, ntry;
     int ntest, nlow, nfail, ipk, nmax, ok;
-    float f0, base, qual;
+    float f0, base;
 
     wsjtx_synth_jt65(code, msg, 1500.0f, snrdb, 0.0f, 0.0f, seed, 1,
         epcm);
@@ -218,20 +218,45 @@ static void decode_case(const char *name, const char *msg, float snrdb,
         snprintf(label, sizeof(label), "%s pdec", name);
         check(label, memcmp(dmsg, vec->pdec, 22) == 0);
     }
-    wsjtx_jt65decode_decode65b(dec, code, os2, &pat, oflip, 100000, 10,
-        &nft, &qual, &nhist, param, dmsg);
-    ok = nft == vec->nft && qual == vec->qual && nhist == vec->nhist &&
-        memcmp(dmsg, vec->decoded, 22) == 0;
-    for (i = 0; i < 9; i++) {
-        if (param[i] != vec->param[i])
+    {
+        wsjtx_jt65decode_result_t res;
+        int chan[63];
+
+        wsjtx_jt65decode_decode65b(dec, code, os2, &pat, oflip, 100000,
+            10, &res);
+        ok = res.nft == vec->nft && res.qual == vec->qual &&
+            res.nhist == vec->nhist &&
+            memcmp(res.decoded, vec->decoded, 22) == 0;
+        for (i = 0; i < 9; i++) {
+            if (res.param[i] != vec->param[i])
+                ok = 0;
+        }
+        if (memcmp(res.s3a, s3a, sizeof(s3a)) != 0)
             ok = 0;
-    }
-    snprintf(label, sizeof(label), "%s decode", name);
-    check(label, ok);
-    if (nft != vec->nft || qual != vec->qual || nhist != vec->nhist ||
-        memcmp(dmsg, vec->decoded, 22) != 0) {
-        printf("WORST %s decode: nft %d/%d qual %.9g/%.9g nhist %d/%d\n",
-            name, nft, vec->nft, qual, vec->qual, nhist, vec->nhist);
+        if (res.nft > 0) {
+            for (i = 0; i < 63; i++)
+                chan[i] = correct[62 - i];
+            wsjtx_jt65code_interleave(chan, 1);
+            wsjtx_jt65code_gray(chan, 63, 1);
+            for (i = 0; i < 63; i++) {
+                if (res.chansym[i] != chan[i])
+                    ok = 0;
+            }
+        } else {
+            for (i = 0; i < 63; i++) {
+                if (res.chansym[i] != 0)
+                    ok = 0;
+            }
+        }
+        snprintf(label, sizeof(label), "%s decode", name);
+        check(label, ok);
+        if (res.nft != vec->nft || res.qual != vec->qual ||
+            res.nhist != vec->nhist ||
+            memcmp(res.decoded, vec->decoded, 22) != 0) {
+            printf("WORST %s decode: nft %d/%d qual %.9g/%.9g "
+                "nhist %d/%d\n", name, res.nft, vec->nft, res.qual,
+                vec->qual, res.nhist, vec->nhist);
+        }
     }
     wsjtx_jt65decode_free(dec);
     wsjtx_jt65demod_free(demod);

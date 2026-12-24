@@ -83,19 +83,9 @@ void wsjtx_jt65slot_oneshot(wsjtx_jt65slot_t *s, const float *dd, int npts,
     float ccfbest, dtbest, sq0;
     int n5, n6, i, k;
 
-    one->sync2 = 0.0f;
-    for (i = 0; i < 5; i++)
-        one->a[i] = 0.0f;
+    memset(one, 0, sizeof(*one));
+    memset(one->dec.decoded, ' ', 22);
     one->dt = dt;
-    one->nft = 0;
-    one->nspecial = 0;
-    one->qual = 0.0f;
-    one->nhist = 0;
-    one->nsmo = 0;
-    for (i = 0; i < 9; i++)
-        one->param[i] = 0;
-    memset(one->decoded, ' ', 22);
-    one->decoded[22] = '\0';
     if (nflip == 0)
         return;
     memcpy(s->dd7, dd, (size_t)npts * sizeof(float));
@@ -143,11 +133,10 @@ void wsjtx_jt65slot_oneshot(wsjtx_jt65slot_t *s, const float *dd, int npts,
         }
     }
     wsjtx_jt65decode_decode65b(s->decode, s->code, s->s2, &s->pat,
-        nflip, ntrials, naggressive, &one->nft, &one->qual,
-        &one->nhist, one->param, one->decoded);
+        nflip, ntrials, naggressive, &one->dec);
     /* HF width is zero, so the smoothing loop is inert and the
      * first index wins. */
-    if (one->nft == 1 && (mode65 == 2 || mode65 == 4))
+    if (one->dec.nft == 1 && (mode65 == 2 || mode65 == 4))
         one->nsmo = -1;
 }
 
@@ -201,14 +190,14 @@ void wsjtx_jt65slot_decode(wsjtx_jt65slot_t *s, const float *dd, int npts,
         if (one.nspecial == 0 && sync1 == 5.0f && dtx == 2.5f)
             continue;
         if (sync1 < (float)minsync &&
-            memcmp(one.decoded, "                      ", 22) == 0)
+            memcmp(one.dec.decoded, "                      ", 22) == 0)
             nflip = 0;
         {
-            int nhard = one.param[1];
-            int ntotal = one.param[5];
-            float rtt = 0.001f * one.param[4];
+            int nhard = one.dec.param[1];
+            int ntotal = one.dec.param[5];
+            float rtt = 0.001f * one.dec.param[4];
 
-            if (one.nft < 2 && minsync >= 0) {
+            if (one.dec.nft < 2 && minsync >= 0) {
                 if (nhard > 50)
                     continue;
                 if (nhard > slot_h0[naggressive])
@@ -219,21 +208,21 @@ void wsjtx_jt65slot_decode(wsjtx_jt65slot_t *s, const float *dd, int npts,
                     continue;
             }
         }
-        if (memcmp(one.decoded, decoded0, 22) == 0 &&
+        if (memcmp(one.dec.decoded, decoded0, 22) == 0 &&
             fabsf(freq - freq0) < 3.0f && minsync >= 0)
             continue;
-        if (memcmp(one.decoded, "                      ", 22) == 0)
+        if (memcmp(one.dec.decoded, "                      ", 22) == 0)
             continue;
         ndupe = 0;
         for (i = 0; i < ndecoded; i++) {
-            if (memcmp(one.decoded, dec[i], 22) == 0) {
+            if (memcmp(one.dec.decoded, dec[i], 22) == 0) {
                 ndupe = 1;
                 break;
             }
         }
         if (ndupe == 0 && sync1 >= (float)minsync) {
             if (ndecoded < 50) {
-                memcpy(dec[ndecoded], one.decoded, 22);
+                memcpy(dec[ndecoded], one.dec.decoded, 22);
                 ndecoded++;
             }
             nfreq = (int)roundf(freq + one.a[0]);
@@ -244,14 +233,14 @@ void wsjtx_jt65slot_decode(wsjtx_jt65slot_t *s, const float *dd, int npts,
                 nsnr = -30;
             if (nsnr > -1)
                 nsnr = -1;
-            nqual = (int)one.qual;
+            nqual = (int)one.dec.qual;
             if (nqual > 9999)
                 nqual = 9999;
             cb(ctx, sync1, nsnr, one.dt - 1.0f, nfreq, ndrift, nflip,
-                0.0f, one.decoded, one.nft, nqual, one.nsmo, 1,
+                0.0f, one.dec.decoded, one.dec.nft, nqual, one.nsmo, 1,
                 minsync);
         }
-        memcpy(decoded0, one.decoded, 22);
+        memcpy(decoded0, one.dec.decoded, 22);
         freq0 = freq;
         if (memcmp(decoded0, "                      ", 22) == 0)
             decoded0[0] = '*';

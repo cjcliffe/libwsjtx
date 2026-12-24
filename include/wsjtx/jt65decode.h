@@ -42,13 +42,23 @@ void wsjtx_jt65decode_ftrsd(wsjtx_jt65decode_t *d, const int *mrsym,
     const float *s3a, const int *ap, int ntrials, int *correct,
     int *param, int *ntry);
 
-/** Decode 126 rows of 66 tone powers to a message. msg needs 23
- *  bytes. Sets the decode flag, quality, birdie count, and nine
- *  RS diagnostics. */
+/** Full decode result: flag, quality, birdie count, RS
+ *  diagnostics, channel symbols, normalized spectra, and the
+ *  22-character message plus NUL. */
+typedef struct {
+    int nft;
+    float qual;
+    int nhist;
+    int param[9];
+    int chansym[63];
+    float s3a[64 * 63];
+    char decoded[23];
+} wsjtx_jt65decode_result_t;
+
+/** Decode 126 rows of 66 tone powers. */
 void wsjtx_jt65decode_decode65b(wsjtx_jt65decode_t *d,
     wsjtx_jt65code_t *code, const float *s2,
     const wsjtx_jt65sync_pattern_t *pat, int nflip, int ntrials,
-    int naggressive, int *nft, float *qual, int *nhist, int *param,
-    char *msg);
+    int naggressive, wsjtx_jt65decode_result_t *res);
 
 #endif

@@ -266,8 +266,7 @@ void wsjtx_jt65decode_ftrsd(wsjtx_jt65decode_t *d, const int *mrsym,
 void wsjtx_jt65decode_decode65b(wsjtx_jt65decode_t *d,
     wsjtx_jt65code_t *code, const float *s2,
     const wsjtx_jt65sync_pattern_t *pat, int nflip, int ntrials,
-    int naggressive, int *nft, float *qual, int *nhist, int *param,
-    char *msg)
+    int naggressive, wsjtx_jt65decode_result_t *res)
 {
     float s3[63 * 64];
     int mrsym[63], mrprob[63], mr2sym[63], mr2prob[63];
@@ -282,19 +281,21 @@ void wsjtx_jt65decode_decode65b(wsjtx_jt65decode_t *d,
         for (i = 0; i < 64; i++)
             s3[j * 64 + i] = s2[(k - 1) * 66 + i + 2];
     }
-    *qual = 0.0f;
-    *nft = 0;
-    *nhist = 0;
-    memset(msg, ' ', 22);
-    msg[22] = '\0';
+    res->qual = 0.0f;
+    res->nft = 0;
+    res->nhist = 0;
+    memset(res->decoded, ' ', 22);
+    res->decoded[22] = '\0';
+    memset(res->chansym, 0, sizeof(res->chansym));
     base = wsjtx_jt65sync_pctile(s3, 63 * 64, 50);
     for (i = 0; i < 63 * 64; i++)
         s3[i] /= base;
+    memcpy(res->s3a, s3, sizeof(s3));
     for (;;) {
         wsjtx_jt65decode_demod64a(s3, mrsym, mrprob, mr2sym, mr2prob,
             &ntest, &nlow);
-        wsjtx_jt65decode_chkhist(mrsym, nhist, &ipk);
-        if (*nhist < 20)
+        wsjtx_jt65decode_chkhist(mrsym, &res->nhist, &ipk);
+        if (res->nhist < 20)
             break;
         nfail++;
         base = wsjtx_jt65sync_pctile(s3, 63 * 64, 50);
@@ -315,11 +316,11 @@ void wsjtx_jt65decode_decode65b(wsjtx_jt65decode_t *d,
         ap[i] = -1;
     ntry = 0;
     wsjtx_jt65decode_ftrsd(d, mrsym, mrprob, mr2sym, mr2prob, s3, ap,
-        ntrials, correct, param, &ntry);
-    *qual = 0.001f * param[7];
+        ntrials, correct, res->param, &ntry);
+    res->qual = 0.001f * res->param[7];
     {
-        int ntotal = param[5];
-        float rtt = 0.001f * param[4];
+        int ntotal = res->param[5];
+        float rtt = 0.001f * res->param[4];
         int nd0 = 81;
         float r0 = 0.87f;
 
@@ -328,26 +329,31 @@ void wsjtx_jt65decode_decode65b(wsjtx_jt65decode_t *d,
             r0 = 0.90f;
         }
         if (ntotal <= nd0 && rtt <= r0)
-            *nft = 1;
+            res->nft = 1;
     }
     ncount = -1;
-    memset(msg, ' ', 22);
-    if (*nft > 0) {
+    memset(res->decoded, ' ', 22);
+    if (res->nft > 0) {
         int dat4[12];
 
         for (i = 0; i < 12; i++)
             dat4[i] = correct[11 - i];
-        wsjtx_jt65code_unpack(code, dat4, msg);
+        for (i = 0; i < 63; i++)
+            res->chansym[i] = correct[62 - i];
+        wsjtx_jt65code_interleave(res->chansym, 1);
+        wsjtx_jt65code_gray(res->chansym, 63, 1);
+        wsjtx_jt65code_unpack(code, dat4, res->decoded);
         ncount = 0;
         if (nflip < 0 && (dat4[9] & 8) != 0)
             ncount = -1;
     }
 suppress:
-    if (memcmp(msg, "000AAA ", 7) == 0 || memcmp(msg, "0L6MWK ", 7) == 0)
+    if (memcmp(res->decoded, "000AAA ", 7) == 0 ||
+        memcmp(res->decoded, "0L6MWK ", 7) == 0)
         ncount = -1;
     if (ncount < 0) {
-        *nft = 0;
-        memset(msg, ' ', 22);
-        msg[22] = '\0';
+        res->nft = 0;
+        memset(res->decoded, ' ', 22);
+        res->decoded[22] = '\0';
     }
 }

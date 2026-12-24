@@ -141,24 +141,24 @@ static void slot_case(const char *name, int which, int mode65,
         }
         if (fabsf(one.dt - ref->dt) > 1e-3f + 1e-4f * fabsf(ref->dt))
             bad = 1;
-        if (one.nft != ref->nft || one.nhist != ref->nhist ||
+        if (one.dec.nft != ref->nft || one.dec.nhist != ref->nhist ||
             one.nspecial != 0 || one.nsmo != ref->nsmo)
             bad = 1;
         /* Decoded and candidate-free outcomes compare fully;
          * soft competitions on rejected noise take libm noise
          * and compare by outcome only. */
         if (ref->nft == 1 || ref->param[0] == 0) {
-            if (fabsf(one.qual - ref->qual) >
+            if (fabsf(one.dec.qual - ref->qual) >
                 1e-2f + 1e-4f * fabsf(ref->qual))
                 bad = 1;
             for (k = 0; k < 9; k++) {
                 int tol = (k == 0 || k == 7 || k == 8) ? 8 : 0;
 
-                if (abs(one.param[k] - ref->param[k]) > tol)
+                if (abs(one.dec.param[k] - ref->param[k]) > tol)
                     bad = 1;
             }
         }
-        if (memcmp(one.decoded, ref->decoded, 22) != 0)
+        if (memcmp(one.dec.decoded, ref->decoded, 22) != 0)
             bad = 1;
         if (bad) {
             ok = 0;
@@ -168,12 +168,12 @@ static void slot_case(const char *name, int which, int mode65,
             for (k = 0; k < 5; k++)
                 printf(" %.4g/%.4g", one.a[k], ref->a[k]);
             printf(" dt %.6g/%.6g", one.dt, ref->dt);
-            printf(" nft %d/%d nh %d/%d qual %.6g/%.6g", one.nft,
-                ref->nft, one.nhist, ref->nhist, one.qual,
+            printf(" nft %d/%d nh %d/%d qual %.6g/%.6g", one.dec.nft,
+                ref->nft, one.dec.nhist, ref->nhist, one.dec.qual,
                 ref->qual);
             printf(" param");
             for (k = 0; k < 9; k++)
-                printf(" %d/%d", one.param[k], ref->param[k]);
+                printf(" %d/%d", one.dec.param[k], ref->param[k]);
             printf("\n");
         }
     }
@@ -187,15 +187,15 @@ static void slot_case(const char *name, int which, int mode65,
         wsjtx_jt65slot_oneshot(slot, edd, WSJTX_SYNTH_N,
             wsjtx_jt65sync_ref(sync), 1500.0f, 1.0f, 0, mode65, 1000,
             10, &one);
-        ok = one.sync2 == 0.0f && one.dt == 1.0f && one.nft == 0 &&
-            one.qual == 0.0f && one.nhist == 0 &&
-            memcmp(one.decoded, "                      ", 22) == 0;
+        ok = one.sync2 == 0.0f && one.dt == 1.0f && one.dec.nft == 0 &&
+            one.dec.qual == 0.0f && one.dec.nhist == 0 &&
+            memcmp(one.dec.decoded, "                      ", 22) == 0;
         for (i = 0; i < 5; i++) {
             if (one.a[i] != 0.0f)
                 ok = 0;
         }
         for (i = 0; i < 9; i++) {
-            if (one.param[i] != 0)
+            if (one.dec.param[i] != 0)
                 ok = 0;
         }
         snprintf(label, sizeof(label), "%s skip", name);

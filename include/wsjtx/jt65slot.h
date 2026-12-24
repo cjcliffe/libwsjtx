@@ -23,13 +23,9 @@ typedef struct {
     float sync2;
     float a[5];
     float dt;
-    int nft;
     int nspecial;
-    float qual;
-    int nhist;
     int nsmo;
-    int param[9];
-    char decoded[23];
+    wsjtx_jt65decode_result_t dec;
 } wsjtx_jt65slot_one_t;
 
 /** Accepted-decode callback. decoded points at 22 characters. */
