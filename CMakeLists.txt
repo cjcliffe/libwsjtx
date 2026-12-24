@@ -13,6 +13,7 @@ add_library(kissfft STATIC
 )
 target_include_directories(kissfft PUBLIC external/kissfft)
 if(MSVC)
+    # Vendored code builds at default warning level; silence its known conversion warning.
     target_compile_options(kissfft PRIVATE /wd4267)
 endif()
 
@@ -20,6 +21,7 @@ add_library(wsjtx STATIC
     src/version.c
     src/fft.c
     src/window.c
+    src/resample.c
 )
 target_include_directories(wsjtx PUBLIC
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>

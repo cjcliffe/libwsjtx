@@ -6,6 +6,7 @@
 #define WSJTX_VERSION_MINOR 1
 #define WSJTX_VERSION_PATCH 0
 
+/** "major.minor.patch" string; matches the macros above. */
 const char *wsjtx_version_string(void);
 
 #endif

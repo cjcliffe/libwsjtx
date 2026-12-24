@@ -1,4 +1,4 @@
-foreach(name IN ITEMS version complex fft window)
+foreach(name IN ITEMS version complex fft window resample)
     add_executable(test_${name} test_${name}.c)
     target_link_libraries(test_${name} PRIVATE wsjtx)
     if(MSVC)

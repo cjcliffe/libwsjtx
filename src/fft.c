@@ -5,6 +5,7 @@
 
 struct wsjtx_fft {
     kiss_fftr_cfg cfg;
+    /* Per-plan scratch keeps forward_mag2 allocation-free. */
     kiss_fft_cpx *scratch;
     int nfft;
 };
@@ -58,6 +59,7 @@ int wsjtx_fft_size(const wsjtx_fft_t *plan)
 void wsjtx_fft_forward(const wsjtx_fft_t *plan, const float *in,
     wsjtx_complex_f *out)
 {
+    /* kiss_fft_cpx shares the wsjtx_complex_f layout; see complex.h. */
     kiss_fftr(plan->cfg, in, (kiss_fft_cpx *)out);
 }
 

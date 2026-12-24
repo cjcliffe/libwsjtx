@@ -9,7 +9,8 @@ non-desktop targets.
 
 ## Status
 
-Scaffolding in progress. No decoder modules are ported yet.
+DSP foundation in place (`complex`, `fft`, `window`, `resample`).
+No decoder modes ported yet.
 
 ## Layout
 

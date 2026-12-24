@@ -10,6 +10,7 @@ void wsjtx_window_hann(float *w, int n)
 
     if (n <= 0)
         return;
+    /* A single point spans no period; unity gain avoids dividing by zero. */
     if (n == 1) {
         w[0] = 1.0f;
         return;
@@ -24,6 +25,7 @@ void wsjtx_window_hamming(float *w, int n)
 
     if (n <= 0)
         return;
+    /* A single point spans no period; unity gain avoids dividing by zero. */
     if (n == 1) {
         w[0] = 1.0f;
         return;

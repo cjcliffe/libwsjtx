@@ -33,6 +33,7 @@ int main(void)
     for (i = 0; i < TEST_N; i++)
         mean += w[i];
     mean /= (float)TEST_N;
+    /* The symmetric Hann counts both endpoints, so its mean is 0.5*(1-1/N). */
     check("hann-gain", fabsf(mean - 0.5f * (1.0f - 1.0f / (float)TEST_N)) < 1e-6f);
     check("hann-ends", fabsf(w[0]) < 1e-9f && fabsf(w[TEST_N - 1]) < 1e-9f);
     check("hann-peak", fabsf(w[TEST_N / 2] - 1.0f) < 1e-5f);

@@ -55,6 +55,7 @@ int main(void)
     check("size", wsjtx_fft_size(plan) == TEST_NFFT);
 
     check("fast-identity", wsjtx_fft_next_fast_size(1000) == 1000);
+    /* 1024 is the next even 2-3-5-smooth length at or above 1001. */
     r = wsjtx_fft_next_fast_size(1001);
     check("fast-range", r >= 1001 && r <= 1024 && (r & 1) == 0);
     check("fast-smooth", is_fast(r));
