@@ -138,3 +138,60 @@ void wsjtx_synth_jt65mix(wsjtx_jt65code_t *code, const char *msg1, float f1,
     for (n = 0; n < WSJTX_SYNTH_N; n++)
         out[n] = (int16_t)(((int)sa[n] + (int)sb[n]) / 2);
 }
+
+void wsjtx_synth_q65(const int *itone, int ntrperiod, int mode65,
+    float f0, float snrdb, float xdt, float f1, int nstp,
+    uint32_t seed, int16_t *out)
+{
+    double dt = 1.0 / SYNTH_RATE;
+    double twopi = 8.0 * atan(1.0);
+    double phi = 0.0;
+    double baud = 12000.0 / 3600.0;
+    float sig = sqrtf(2.0f * 2500.0f / 6000.0f) *
+        powf(10.0f, 0.05f * snrdb);
+    double scale = SYNTH_RMS;
+    int npts = ntrperiod * SYNTH_RATE;
+    int nsps = 3600;
+    int n, i, k, isym;
+
+    if (ntrperiod == 15)
+        nsps = 1800;
+    else if (ntrperiod == 60)
+        nsps = 7200;
+    else if (ntrperiod == 120)
+        nsps = 16000;
+    else if (ntrperiod == 300)
+        nsps = 41472;
+    baud = 12000.0 / nsps;
+    if (snrdb >= 90.0f) {
+        sig = 1.0;
+        scale = 32767.0;
+    }
+    synth_lcg = seed;
+    k = (int)((xdt + (ntrperiod <= 30 ? 0.5f : 1.0f)) * SYNTH_RATE);
+    for (n = 0; n < npts; n++)
+        out[n] = 0;
+    for (i = 1; i <= npts; i++) {
+        double freq, dphi, drift;
+        float xphi, v;
+
+        isym = i / nsps + 1;
+        if (isym > 85)
+            break;
+        drift = f1 * i * dt / 60.0;
+        if (nstp != 0)
+            drift -= nstp * floor(drift / nstp + 0.5);
+        freq = f0 + drift + itone[isym - 1] * baud * mode65;
+        dphi = twopi * freq * dt;
+        phi += dphi;
+        if (phi > twopi)
+            phi -= twopi;
+        xphi = (float)phi;
+        v = sig * sinf(xphi);
+        if (snrdb < 90.0f)
+            v += synth_noise();
+        k++;
+        if (k >= 1 && k <= npts)
+            out[k - 1] = (int16_t)synth_quant((float)(scale * v));
+    }
+}

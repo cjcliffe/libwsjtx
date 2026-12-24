@@ -30,4 +30,15 @@ void wsjtx_synth_jt65mix(wsjtx_jt65code_t *code, const char *msg1, float f1,
     float snr1, const char *msg2, float f2, float snr2, uint32_t seed,
     int16_t *out);
 
+/** Full Q65 transmission from 85 channel tones at f0 Hz, honest
+ *  snrdb, starting at xdt + 0.5 s (periods to 30 s) or xdt +
+ *  1.0 s with drift f1 Hz/min and LCG noise from seed.
+ *  ntrperiod is 15, 30, 60, 120, or 300; mode65 (1, 2, 4, 8,
+ *  16) scales the tone spacing. out holds ntrperiod * 12000
+ *  samples. snrdb at 90 or more renders signal only at full
+ *  scale, matching the oracle simulator convention. */
+void wsjtx_synth_q65(const int *itone, int ntrperiod, int mode65,
+    float f0, float snrdb, float xdt, float f1, int nstp,
+    uint32_t seed, int16_t *out);
+
 #endif
