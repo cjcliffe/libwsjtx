@@ -6,6 +6,7 @@
 #include <string.h>
 #include <wsjtx/jt65code.h>
 #include <wsjtx/jt65slot.h>
+#include <wsjtx/jt65sub.h>
 #include <wsjtx/jt65sync.h>
 #include "synth.h"
 #include "jt65slot_vectors.inc"
@@ -65,6 +66,7 @@ static void record_cb(void *ctx, float sync, int snr, float dt, int freq,
 
 static int16_t epcm[WSJTX_SYNTH_N];
 static float edd[WSJTX_SYNTH_N];
+static float cascade[WSJTX_SYNTH_N];
 
 static void slot_case(const char *name, int which, int mode65,
     const jt65slot_vec_t *vec)
@@ -74,6 +76,7 @@ static void slot_case(const char *name, int which, int mode65,
     wsjtx_jt65sync_pattern_t pat;
     wsjtx_jt65sync_cand_t ca[300];
     wsjtx_jt65slot_t *slot = wsjtx_jt65slot_alloc();
+    wsjtx_jt65sub_t *sub = wsjtx_jt65sub_alloc();
     char label[64];
     int i, ncand, ok;
 
@@ -122,21 +125,29 @@ static void slot_case(const char *name, int which, int mode65,
     check(label, ok);
 
     ok = 1;
+    memcpy(cascade, edd, sizeof(cascade));
     for (i = 0; i < vec->ncand; i++) {
         wsjtx_jt65slot_one_t one;
         const jt65slot_one_t *ref = &vec->one[i];
         int bad = 0, k;
 
-        wsjtx_jt65slot_oneshot(slot, edd, WSJTX_SYNTH_N,
+        wsjtx_jt65slot_oneshot(slot, cascade, WSJTX_SYNTH_N,
             wsjtx_jt65sync_ref(sync), vec->cand[i].freq,
             vec->cand[i].dt, 1, mode65, 1000, 10, &one);
+        if (ref->gate == 0) {
+            wsjtx_jt65sub_subtract(sub, cascade, WSJTX_SYNTH_N,
+                vec->cand[i].freq, ref->dt, pat.mdat,
+                one.dec.chansym);
+        }
         if (fabsf(one.sync2 - ref->sync2) >
             1e-3f + 1e-4f * fabsf(ref->sync2))
             bad = 1;
         /* Rejected-candidate AFC fits wander on flat landscapes. */
         for (k = 0; k < 5; k++) {
+            float atol = ref->nft == 1 ? 1e-3f : 3e-2f;
+
             if (fabsf(one.a[k] - ref->a[k]) >
-                1e-2f + 1e-4f * fabsf(ref->a[k]))
+                atol + 1e-4f * fabsf(ref->a[k]))
                 bad = 1;
         }
         if (fabsf(one.dt - ref->dt) > 1e-3f + 1e-4f * fabsf(ref->dt))
@@ -166,7 +177,7 @@ static void slot_case(const char *name, int which, int mode65,
             printf(" sync2 %.6g/%.6g", one.sync2, ref->sync2);
             printf(" a");
             for (k = 0; k < 5; k++)
-                printf(" %.4g/%.4g", one.a[k], ref->a[k]);
+                printf(" %.9g/%.9g", one.a[k], ref->a[k]);
             printf(" dt %.6g/%.6g", one.dt, ref->dt);
             printf(" nft %d/%d nh %d/%d qual %.6g/%.6g", one.dec.nft,
                 ref->nft, one.dec.nhist, ref->nhist, one.dec.qual,
@@ -202,9 +213,20 @@ static void slot_case(const char *name, int which, int mode65,
         check(label, ok);
     }
 
-    ncbrows = 0;
-    wsjtx_jt65slot_decode(slot, edd, WSJTX_SYNTH_N, 200, 4000, 1,
-        mode65, 1000, 10, record_cb, NULL);
+    {
+        wsjtx_jt65slot_opts_t opts;
+
+        opts.nf1 = 200;
+        opts.nf2 = 4000;
+        opts.minsync = 1;
+        opts.mode65 = mode65;
+        opts.ntrials = 1000;
+        opts.naggressive = 10;
+        opts.npass = 1;
+        ncbrows = 0;
+        wsjtx_jt65slot_decode(slot, edd, WSJTX_SYNTH_N, &opts,
+            record_cb, NULL);
+    }
     ok = ncbrows == vec->ncb;
     for (i = 0; ok && i < ncbrows; i++) {
         const jt65slot_cb_t *ref = &vec->cb[i];
@@ -236,6 +258,7 @@ static void slot_case(const char *name, int which, int mode65,
     snprintf(label, sizeof(label), "%s cb", name);
     check(label, ok);
 
+    wsjtx_jt65sub_free(sub);
     wsjtx_jt65slot_free(slot);
     wsjtx_jt65sync_free(sync);
     wsjtx_jt65code_free(code);

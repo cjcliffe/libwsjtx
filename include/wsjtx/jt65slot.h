@@ -48,10 +48,23 @@ void wsjtx_jt65slot_oneshot(wsjtx_jt65slot_t *s, const float *dd, int npts,
     const float *ref, float freq, float dt, int nflip, int mode65,
     int ntrials, int naggressive, wsjtx_jt65slot_one_t *one);
 
-/** Run the single-pass decode over nf1..nf2 Hz. Fires the
- *  callback per accepted decode. */
+/** Slot decode options. npts must not exceed the workspace
+ *  span. npass runs 1 to 4 search passes, later passes
+ *  re-searching past subtracted signals. */
+typedef struct {
+    int nf1;
+    int nf2;
+    int minsync;
+    int mode65;
+    int ntrials;
+    int naggressive;
+    int npass;
+} wsjtx_jt65slot_opts_t;
+
+/** Run the decode over nf1..nf2 Hz. Fires the callback per
+ *  accepted decode. */
 void wsjtx_jt65slot_decode(wsjtx_jt65slot_t *s, const float *dd, int npts,
-    int nf1, int nf2, int minsync, int mode65, int ntrials,
-    int naggressive, wsjtx_jt65slot_cb cb, void *ctx);
+    const wsjtx_jt65slot_opts_t *opts, wsjtx_jt65slot_cb cb,
+    void *ctx);
 
 #endif

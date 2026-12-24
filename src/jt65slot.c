@@ -3,6 +3,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <wsjtx/jt65slot.h>
+#include <wsjtx/jt65sub.h>
 
 static const int slot_h0[12] = {
     41, 42, 43, 43, 44, 45, 46, 47, 48, 48, 49, 49
@@ -20,8 +21,10 @@ struct wsjtx_jt65slot {
     wsjtx_jt65sync_t *sync;
     wsjtx_jt65demod_t *demod;
     wsjtx_jt65decode_t *decode;
+    wsjtx_jt65sub_t *sub;
     wsjtx_jt65sync_pattern_t pat;
     float *dd7;
+    float *ddwork;
     wsjtx_complex_f *cx;
     wsjtx_complex_f *cx1;
     wsjtx_complex_f *c5x;
@@ -39,7 +42,9 @@ wsjtx_jt65slot_t *wsjtx_jt65slot_alloc(void)
     s->sync = wsjtx_jt65sync_alloc();
     s->demod = wsjtx_jt65demod_alloc();
     s->decode = wsjtx_jt65decode_alloc();
+    s->sub = wsjtx_jt65sub_alloc();
     s->dd7 = (float *)malloc(WSJTX_JT65SLOT_NMAX * sizeof(float));
+    s->ddwork = (float *)malloc(WSJTX_JT65SLOT_NMAX * sizeof(float));
     s->cx = (wsjtx_complex_f *)malloc(
         WSJTX_JT65SLOT_NMAX / 8 * sizeof(wsjtx_complex_f));
     s->cx1 = (wsjtx_complex_f *)malloc(
@@ -49,9 +54,9 @@ wsjtx_jt65slot_t *wsjtx_jt65slot_alloc(void)
     s->s1 = (float *)malloc(126 * 512 * sizeof(float));
     s->s2 = (float *)malloc(126 * 66 * sizeof(float));
     if (s->code == NULL || s->sync == NULL || s->demod == NULL ||
-        s->decode == NULL || s->dd7 == NULL || s->cx == NULL ||
-        s->cx1 == NULL || s->c5x == NULL || s->s1 == NULL ||
-        s->s2 == NULL) {
+        s->decode == NULL || s->sub == NULL || s->dd7 == NULL ||
+        s->ddwork == NULL || s->cx == NULL || s->cx1 == NULL ||
+        s->c5x == NULL || s->s1 == NULL || s->s2 == NULL) {
         wsjtx_jt65slot_free(s);
         return NULL;
     }
@@ -63,6 +68,7 @@ void wsjtx_jt65slot_free(wsjtx_jt65slot_t *s)
 {
     if (s == NULL)
         return;
+    wsjtx_jt65sub_free(s->sub);
     wsjtx_jt65decode_free(s->decode);
     wsjtx_jt65demod_free(s->demod);
     wsjtx_jt65sync_free(s->sync);
@@ -72,6 +78,7 @@ void wsjtx_jt65slot_free(wsjtx_jt65slot_t *s)
     free(s->c5x);
     free(s->cx1);
     free(s->cx);
+    free(s->ddwork);
     free(s->dd7);
     free(s);
 }
@@ -141,108 +148,130 @@ void wsjtx_jt65slot_oneshot(wsjtx_jt65slot_t *s, const float *dd, int npts,
 }
 
 void wsjtx_jt65slot_decode(wsjtx_jt65slot_t *s, const float *dd, int npts,
-    int nf1, int nf2, int minsync, int mode65, int ntrials,
-    int naggressive, wsjtx_jt65slot_cb cb, void *ctx)
+    const wsjtx_jt65slot_opts_t *opts, wsjtx_jt65slot_cb cb, void *ctx)
 {
     wsjtx_jt65sync_cand_t ca[300];
     wsjtx_jt65slot_one_t one;
     char decoded0[23], dec[50][23];
-    int ncand, ndecoded = 0, icand, i;
-    float freq0 = 0.0f;
+    int naggressive = opts->naggressive;
+    int npass = opts->npass;
+    int ndecoded = 0, ndecoded0 = 0, ipass;
 
     if (naggressive < 0)
         naggressive = 0;
     if (naggressive > 11)
         naggressive = 11;
-    memset(decoded0, ' ', 22);
-    decoded0[22] = '\0';
-    wsjtx_jt65sync_symspec(s->sync, dd, npts);
-    ncand = wsjtx_jt65sync_search(s->sync, &s->pat, nf1, nf2, 2.5f, 0,
-        ca, 300);
-    if (ncand > 50)
-        ncand = 50;
-    for (icand = 0; icand < ncand; icand++) {
-        float sync1 = ca[icand].sync;
-        float dtx = ca[icand].dt;
-        float freq = ca[icand].freq;
-        int nflip = 1;
-        int nfreq, ndrift, nsnr, nqual, ndupe;
-        float s2db;
+    if (npass < 1)
+        npass = 1;
+    if (npass > 4)
+        npass = 4;
+    memcpy(s->ddwork, dd, (size_t)npts * sizeof(float));
+    for (ipass = 1; ipass <= npass; ipass++) {
+        float thresh = ipass == 1 ? 2.5f : 2.0f;
+        int nrob = ipass == 4 ? 1 : 0;
+        int nsubtract = ipass < 4 ? 1 : 0;
+        int ncand, icand, i;
+        float freq0 = 0.0f;
 
-        if (sync1 < (float)minsync)
-            nflip = 0;
-        wsjtx_jt65slot_oneshot(s, dd, npts, wsjtx_jt65sync_ref(s->sync),
-            freq, dtx, nflip, mode65, ntrials, naggressive, &one);
-        if (fabsf(one.a[0]) > 10.0f)
-            continue;
-        {
-            int ibad = 0;
+        memset(decoded0, ' ', 22);
+        decoded0[22] = '\0';
+        wsjtx_jt65sync_symspec(s->sync, s->ddwork, npts);
+        ncand = wsjtx_jt65sync_search(s->sync, &s->pat, opts->nf1,
+            opts->nf2, thresh, nrob, ca, 300);
+        if (ncand > 50 / ipass)
+            ncand = 50 / ipass;
+        for (icand = 0; icand < ncand; icand++) {
+            float sync1 = ca[icand].sync;
+            float dtx = ca[icand].dt;
+            float freq = ca[icand].freq;
+            int nflip = 1;
+            int nfreq, ndrift, nsnr, nqual, ndupe;
+            float s2db;
 
-            if (fabsf(one.a[0]) > 5.0f)
-                ibad++;
-            if (fabsf(one.a[1]) > 2.0f)
-                ibad++;
-            if (fabsf(one.dt - 1.0f) > 2.5f)
-                ibad++;
-            if (ibad >= 2)
+            if (sync1 < (float)opts->minsync)
+                nflip = 0;
+            wsjtx_jt65slot_oneshot(s, s->ddwork, npts,
+                wsjtx_jt65sync_ref(s->sync), freq, dtx, nflip,
+                opts->mode65, opts->ntrials, naggressive, &one);
+            if (fabsf(one.a[0]) > 10.0f / (float)ipass)
                 continue;
-        }
-        if (one.nspecial == 0 && sync1 == 5.0f && dtx == 2.5f)
-            continue;
-        if (sync1 < (float)minsync &&
-            memcmp(one.dec.decoded, "                      ", 22) == 0)
-            nflip = 0;
-        {
-            int nhard = one.dec.param[1];
-            int ntotal = one.dec.param[5];
-            float rtt = 0.001f * one.dec.param[4];
+            {
+                int ibad = 0;
 
-            if (one.dec.nft < 2 && minsync >= 0) {
-                if (nhard > 50)
-                    continue;
-                if (nhard > slot_h0[naggressive])
-                    continue;
-                if (ntotal > slot_d0[naggressive])
-                    continue;
-                if (rtt > slot_r0[naggressive])
+                if (fabsf(one.a[0]) > 5.0f)
+                    ibad++;
+                if (fabsf(one.a[1]) > 2.0f)
+                    ibad++;
+                if (fabsf(one.dt - 1.0f) > 2.5f)
+                    ibad++;
+                if (ibad >= 2)
                     continue;
             }
-        }
-        if (memcmp(one.dec.decoded, decoded0, 22) == 0 &&
-            fabsf(freq - freq0) < 3.0f && minsync >= 0)
-            continue;
-        if (memcmp(one.dec.decoded, "                      ", 22) == 0)
-            continue;
-        ndupe = 0;
-        for (i = 0; i < ndecoded; i++) {
-            if (memcmp(one.dec.decoded, dec[i], 22) == 0) {
-                ndupe = 1;
-                break;
+            if (one.nspecial == 0 && sync1 == 5.0f && dtx == 2.5f)
+                continue;
+            if (sync1 < (float)opts->minsync &&
+                memcmp(one.dec.decoded, "                      ",
+                    22) == 0)
+                nflip = 0;
+            {
+                int nhard = one.dec.param[1];
+                int ntotal = one.dec.param[5];
+                float rtt = 0.001f * one.dec.param[4];
+
+                if (one.dec.nft < 2 && opts->minsync >= 0) {
+                    if (nhard > 50)
+                        continue;
+                    if (nhard > slot_h0[naggressive])
+                        continue;
+                    if (ntotal > slot_d0[naggressive])
+                        continue;
+                    if (rtt > slot_r0[naggressive])
+                        continue;
+                }
             }
-        }
-        if (ndupe == 0 && sync1 >= (float)minsync) {
-            if (ndecoded < 50) {
-                memcpy(dec[ndecoded], one.dec.decoded, 22);
-                ndecoded++;
+            if (memcmp(one.dec.decoded, decoded0, 22) == 0 &&
+                fabsf(freq - freq0) < 3.0f && opts->minsync >= 0)
+                continue;
+            if (memcmp(one.dec.decoded, "                      ",
+                    22) == 0)
+                continue;
+            if (nsubtract)
+                wsjtx_jt65sub_subtract(s->sub, s->ddwork, npts, freq,
+                    one.dt, s->pat.mdat, one.dec.chansym);
+            ndupe = 0;
+            for (i = 0; i < ndecoded; i++) {
+                if (memcmp(one.dec.decoded, dec[i], 22) == 0) {
+                    ndupe = 1;
+                    break;
+                }
             }
-            nfreq = (int)roundf(freq + one.a[0]);
-            ndrift = (int)roundf(2.0f * one.a[1]);
-            s2db = 10.0f * log10f(one.sync2) - 35.0f;
-            nsnr = (int)roundf(s2db);
-            if (nsnr < -30)
-                nsnr = -30;
-            if (nsnr > -1)
-                nsnr = -1;
-            nqual = (int)one.dec.qual;
-            if (nqual > 9999)
-                nqual = 9999;
-            cb(ctx, sync1, nsnr, one.dt - 1.0f, nfreq, ndrift, nflip,
-                0.0f, one.dec.decoded, one.dec.nft, nqual, one.nsmo, 1,
-                minsync);
+            if (ndupe == 0 && sync1 >= (float)opts->minsync) {
+                if (ndecoded < 50) {
+                    memcpy(dec[ndecoded], one.dec.decoded, 22);
+                    ndecoded++;
+                }
+                nfreq = (int)roundf(freq + one.a[0]);
+                ndrift = (int)roundf(2.0f * one.a[1]);
+                s2db = 10.0f * log10f(one.sync2) - 35.0f;
+                nsnr = (int)roundf(s2db);
+                if (nsnr < -30)
+                    nsnr = -30;
+                if (nsnr > -1)
+                    nsnr = -1;
+                nqual = (int)one.dec.qual;
+                if (nqual > 9999)
+                    nqual = 9999;
+                cb(ctx, sync1, nsnr, one.dt - 1.0f, nfreq, ndrift,
+                    nflip, 0.0f, one.dec.decoded, one.dec.nft, nqual,
+                    one.nsmo, 1, opts->minsync);
+            }
+            memcpy(decoded0, one.dec.decoded, 22);
+            freq0 = freq;
+            if (memcmp(decoded0, "                      ", 22) == 0)
+                decoded0[0] = '*';
         }
-        memcpy(decoded0, one.dec.decoded, 22);
-        freq0 = freq;
-        if (memcmp(decoded0, "                      ", 22) == 0)
-            decoded0[0] = '*';
+        if (ipass > 1 && ndecoded == ndecoded0)
+            break;
+        ndecoded0 = ndecoded;
     }
 }

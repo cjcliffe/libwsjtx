@@ -131,8 +131,18 @@ int main(int argc, char **argv)
     }
     for (i = 0; i < npts; i++)
         dd[i] = samples[i] * 32768.0f;
-    wsjtx_jt65slot_decode(slot, dd, npts, nf1, nf2, minsync, mode65,
-        ntrials, naggressive, print_cb, NULL);
+    {
+        wsjtx_jt65slot_opts_t opts;
+
+        opts.nf1 = nf1;
+        opts.nf2 = nf2;
+        opts.minsync = minsync;
+        opts.mode65 = mode65;
+        opts.ntrials = ntrials;
+        opts.naggressive = naggressive;
+        opts.npass = 1;
+        wsjtx_jt65slot_decode(slot, dd, npts, &opts, print_cb, NULL);
+    }
     rc = 0;
 done:
     wsjtx_jt65slot_free(slot);
