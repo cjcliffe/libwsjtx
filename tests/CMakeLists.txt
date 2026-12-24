@@ -6,7 +6,7 @@ if(MSVC)
     target_compile_definitions(wavutil PRIVATE _CRT_SECURE_NO_WARNINGS)
 endif()
 
-foreach(name IN ITEMS version complex fft window resample wav jt65code jt65sync jt65demod jt65decode jt65slot jt65sub jt65mpass jt65avg jt77code q65code q65sync q65decode q65slot)
+foreach(name IN ITEMS version complex fft window resample wav jt65code jt65sync jt65demod jt65decode jt65slot jt65sub jt65mpass jt65avg jt77code q65code q65sync q65decode q65slot ft8code)
     add_executable(test_${name} test_${name}.c)
     target_link_libraries(test_${name} PRIVATE wsjtx)
     target_compile_options(test_${name} PRIVATE ${WSJTX_STRICT_FLAGS})
