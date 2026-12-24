@@ -337,7 +337,8 @@ void wsjtx_jt65sync_xcor(wsjtx_jt65sync_t *s,
     const wsjtx_jt65sync_pattern_t *pat, int ipk, float *ccf,
     float *ccf0, int *lagpk, float *flip, float fdot, int nrobust)
 {
-    float a[WSJTX_JT65SYNC_MAXQSYM];
+    /* Zeroed: upstream leaves out-of-range cells uninitialized. */
+    float a[WSJTX_JT65SYNC_MAXQSYM] = { 0.0f };
     float df = 12000.0f / 8192.0f;
     float dtstep = 0.25f / df;
     float fac = dtstep / (60.0f * df);
@@ -347,9 +348,6 @@ void wsjtx_jt65sync_xcor(wsjtx_jt65sync_t *s,
     int lagmin = 0;
     int lag, i, j;
 
-    /* Upstream leaves out-of-range cells uninitialized; zero them. */
-    for (j = 0; j < nsteps; j++)
-        a[j] = 0.0f;
     for (j = 1; j <= nsteps; j++) {
         float drift = (j - nsteps / 2) * fdot * fac;
         int ii = (int)(drift >= 0.0f ? drift + 0.5f : drift - 0.5f) + ipk;
