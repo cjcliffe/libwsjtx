@@ -306,6 +306,8 @@ void wsjtx_synth_ft8(const int *itone, float f0, float snrdb,
 
         j = FT8_NSPS + k;
         ti = (int)((phi * (float)FT8_NTAB) / twopi);
+        if (ti >= FT8_NTAB)
+            ti = FT8_NTAB - 1;
         wave[k] = ctabi[ti];
         phi = fmodf(phi + dphi[j], twopi);
     }
@@ -340,4 +342,29 @@ void wsjtx_synth_ft8(const int *itone, float f0, float snrdb,
     free(ctabi);
     free(wave);
     free(full);
+}
+
+void wsjtx_synth_ft8mix(const int *itone1, float f1, float snr1,
+    const int *itone2, float f2, float snr2, uint32_t seed,
+    int16_t *out)
+{
+    int16_t *sa = (int16_t *)malloc(
+        (size_t)WSJTX_SYNTH_FT8N * sizeof(int16_t));
+    int16_t *sb = (int16_t *)malloc(
+        (size_t)WSJTX_SYNTH_FT8N * sizeof(int16_t));
+    int n;
+
+    if (sa == NULL || sb == NULL) {
+        memset(out, 0, (size_t)WSJTX_SYNTH_FT8N * sizeof(*out));
+        free(sa);
+        free(sb);
+        return;
+    }
+    wsjtx_synth_ft8(itone1, f1, snr1, 0.0f, seed, sa);
+    wsjtx_synth_ft8(itone2, f2, snr2, 0.0f,
+        seed ^ 0x9e3779b9u, sb);
+    for (n = 0; n < WSJTX_SYNTH_FT8N; n++)
+        out[n] = (int16_t)(((int)sa[n] + (int)sb[n]) / 2);
+    free(sa);
+    free(sb);
 }

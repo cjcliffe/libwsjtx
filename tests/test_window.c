@@ -52,6 +52,29 @@ int main(void)
     check("hamming-ends", fabsf(w[0] - 0.08f) < 1e-6f &&
         fabsf(w[TEST_N - 1] - 0.08f) < 1e-6f);
 
+    {
+        /* Double-precision reference pins the coefficients,
+         * signs, and the divide-by-n argument order. */
+        double pi = 4.0 * atan(1.0);
+        double maxd = 0.0;
+
+        wsjtx_window_nuttal(w, 3840);
+        for (i = 0; i < 3840; i++) {
+            double fi = (double)i;
+            double ref = 0.3635819 - 0.4891775 *
+                cos(2.0 * pi * fi / 3840.0) + 0.1365995 *
+                cos(4.0 * pi * fi / 3840.0) - 0.0106411 *
+                cos(6.0 * pi * fi / 3840.0);
+            double d = fabs(ref - (double)w[i]);
+
+            if (d > maxd)
+                maxd = d;
+        }
+        check("nuttal-formula", maxd < 1e-6);
+        check("nuttal-ends", fabsf(w[0] - 0.0003628f) < 1e-6f);
+        check("nuttal-peak", fabsf(w[1920] - 1.0f) < 1e-6f);
+    }
+
     wsjtx_window_hann(w, 1);
     check("edge-single", w[0] == 1.0f);
     wsjtx_window_hann(w, 0);

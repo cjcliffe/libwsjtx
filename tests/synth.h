@@ -11,10 +11,12 @@
 /** Samples per generated wav, 52 s at 12 kHz. */
 #define WSJTX_SYNTH_N 624000
 
-/** Pure tone at f Hz, amplitude a. */
+/** Pure tone at f Hz, amplitude a. Writes WSJTX_SYNTH_N
+ *  samples; out must hold them all. */
 void wsjtx_synth_tone(float f, float a, int16_t *out);
 
-/** LCG noise from seed. */
+/** LCG noise from seed. Writes WSJTX_SYNTH_N samples; out
+ *  must hold them all. */
 void wsjtx_synth_noise(uint32_t seed, int16_t *out);
 
 /** Full JT65 transmission of msg at f0 Hz, honest snrdb, starting
@@ -57,5 +59,11 @@ void wsjtx_synth_q65mix(const int *itone1, float f1, float snr1,
 #define WSJTX_SYNTH_FT8N 180000
 void wsjtx_synth_ft8(const int *itone, float f0, float snrdb,
     float xdt, uint32_t seed, int16_t *out);
+
+/** Two-signal FT8 mix: render each pair at half scale and add.
+ *  Each render gets its own noise realization. */
+void wsjtx_synth_ft8mix(const int *itone1, float f1, float snr1,
+    const int *itone2, float f2, float snr2, uint32_t seed,
+    int16_t *out);
 
 #endif
