@@ -37,7 +37,7 @@ int main(int argc, char **argv)
     wsjtx_resample_t *rs = NULL;
     wav_info_t info;
     int nf1 = 200, nf2 = 4000, minsync = 1, ntrials = 1000;
-    int naggressive = 10, npts, i, rc = 1;
+    int naggressive = 10, mode65 = 1, npts, i, rc = 1;
 
     for (i = 1; i < argc; i++) {
         if (strcmp(argv[i], "-f") == 0 && i + 1 < argc) {
@@ -51,19 +51,35 @@ int main(int argc, char **argv)
             ntrials = atoi(argv[++i]);
         } else if (strcmp(argv[i], "-a") == 0 && i + 1 < argc) {
             naggressive = atoi(argv[++i]);
+        } else if (strcmp(argv[i], "-M") == 0 && i + 1 < argc) {
+            i++;
+            if (strcmp(argv[i], "1") == 0 || strcmp(argv[i], "A") == 0 ||
+                strcmp(argv[i], "a") == 0)
+                mode65 = 1;
+            else if (strcmp(argv[i], "2") == 0 ||
+                strcmp(argv[i], "B") == 0 || strcmp(argv[i], "b") == 0)
+                mode65 = 2;
+            else if (strcmp(argv[i], "4") == 0 ||
+                strcmp(argv[i], "C") == 0 || strcmp(argv[i], "c") == 0)
+                mode65 = 4;
+            else {
+                fprintf(stderr, "jt65decode: bad mode '%s'\n", argv[i]);
+                return 1;
+            }
         } else if (argv[i][0] != '-' && path == NULL) {
             path = argv[i];
         } else {
             fprintf(stderr,
                 "usage: jt65decode [-f lo,hi] [-m minsync] "
-                "[-t ntrials] [-a naggressive] <file.wav>\n");
+                "[-t ntrials] [-a naggressive] [-M mode] "
+                "<file.wav>\n");
             return 1;
         }
     }
     if (path == NULL) {
         fprintf(stderr,
             "usage: jt65decode [-f lo,hi] [-m minsync] "
-            "[-t ntrials] [-a naggressive] <file.wav>\n");
+            "[-t ntrials] [-a naggressive] [-M mode] <file.wav>\n");
         return 1;
     }
     if (ntrials < 1 || naggressive < 0 || naggressive > 11) {
@@ -115,8 +131,8 @@ int main(int argc, char **argv)
     }
     for (i = 0; i < npts; i++)
         dd[i] = samples[i] * 32768.0f;
-    wsjtx_jt65slot_decode(slot, dd, npts, nf1, nf2, minsync, ntrials,
-        naggressive, print_cb, NULL);
+    wsjtx_jt65slot_decode(slot, dd, npts, nf1, nf2, minsync, mode65,
+        ntrials, naggressive, print_cb, NULL);
     rc = 0;
 done:
     wsjtx_jt65slot_free(slot);

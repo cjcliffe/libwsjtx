@@ -45,16 +45,17 @@ void wsjtx_jt65slot_free(wsjtx_jt65slot_t *s);
 
 /** Decode the candidate at freq Hz starting near dt. ref is
  *  the symbol-spectra reference from the same input. nflip
- *  selects the sync pattern; pass 0 to skip. ntrials and
- *  naggressive tune the soft-decision search. */
+ *  selects the sync pattern; pass 0 to skip. mode65 (1, 2, 4)
+ *  selects the submode. ntrials and naggressive tune the
+ *  soft-decision search. */
 void wsjtx_jt65slot_oneshot(wsjtx_jt65slot_t *s, const float *dd, int npts,
-    const float *ref, float freq, float dt, int nflip, int ntrials,
-    int naggressive, wsjtx_jt65slot_one_t *one);
+    const float *ref, float freq, float dt, int nflip, int mode65,
+    int ntrials, int naggressive, wsjtx_jt65slot_one_t *one);
 
 /** Run the single-pass decode over nf1..nf2 Hz. Fires the
  *  callback per accepted decode. */
 void wsjtx_jt65slot_decode(wsjtx_jt65slot_t *s, const float *dd, int npts,
-    int nf1, int nf2, int minsync, int ntrials, int naggressive,
-    wsjtx_jt65slot_cb cb, void *ctx);
+    int nf1, int nf2, int minsync, int mode65, int ntrials,
+    int naggressive, wsjtx_jt65slot_cb cb, void *ctx);
 
 #endif

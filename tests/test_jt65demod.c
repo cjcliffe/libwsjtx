@@ -175,7 +175,8 @@ static void chain(const char *name, const char *msg, uint32_t seed,
     int i, n5, n6, ncand, kbest, nflip;
     float f0;
 
-    wsjtx_synth_jt65(code, msg, 1500.0f, -15.0f, 0.0f, 0.0f, seed, dpcm);
+    wsjtx_synth_jt65(code, msg, 1500.0f, -15.0f, 0.0f, 0.0f, seed, 1,
+        dpcm);
     for (i = 0; i < WSJTX_SYNTH_N; i++) {
         ddd[i] = (float)dpcm[i];
         dd7[i] = (float)dpcm[i];

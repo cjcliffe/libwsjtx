@@ -554,10 +554,10 @@ static void symspecs(void)
     wsjtx_synth_noise(12345u, pcm);
     symspec_case("noise", &jt65sync_vec_noise, &jt65sync_search_noise);
     wsjtx_synth_jt65(code, "KA1ABC WB9XYZ EN34", 1500.0f, -15.0f, 0.0f,
-        0.0f, 999u, pcm);
+        0.0f, 999u, 1, pcm);
     symspec_case("jt65", &jt65sync_vec_jt65, &jt65sync_search_jt65);
     wsjtx_synth_jt65(code, "KA1ABC WB9XYZ OOO", 1500.0f, -15.0f, 0.0f,
-        0.0f, 777u, pcm);
+        0.0f, 777u, 1, pcm);
     symspec_case("ooo", &jt65sync_vec_ooo, &jt65sync_search_ooo);
     wsjtx_jt65code_free(code);
 }

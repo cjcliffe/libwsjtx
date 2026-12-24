@@ -54,7 +54,8 @@ void wsjtx_synth_noise(uint32_t seed, int16_t *out)
 }
 
 void wsjtx_synth_jt65(wsjtx_jt65code_t *code, const char *msg, float f0,
-    float snrdb, float xdt, float drift, uint32_t seed, int16_t *out)
+    float snrdb, float xdt, float drift, uint32_t seed, int mode65,
+    int16_t *out)
 {
     static const double baud = 11025.0 / 4096.0;
     wsjtx_jt65sync_pattern_t pat;
@@ -110,7 +111,7 @@ void wsjtx_synth_jt65(wsjtx_jt65code_t *code, const char *msg, float f0,
         if (isym > 126)
             break;
         freq = f0 + (drift / 60.0) * (i - WSJTX_SYNTH_N / 2) * dt +
-            itone[isym - 1] * baud;
+            itone[isym - 1] * baud * mode65;
         dphi = twopi * freq * dt;
         phi += dphi;
         if (phi > twopi)
@@ -131,9 +132,9 @@ void wsjtx_synth_jt65mix(wsjtx_jt65code_t *code, const char *msg1, float f1,
     static int16_t sb[WSJTX_SYNTH_N];
     int n;
 
-    wsjtx_synth_jt65(code, msg1, f1, snr1, 0.0f, 0.0f, seed, sa);
+    wsjtx_synth_jt65(code, msg1, f1, snr1, 0.0f, 0.0f, seed, 1, sa);
     wsjtx_synth_jt65(code, msg2, f2, snr2, 0.0f, 0.0f,
-        seed ^ 0x9e3779b9u, sb);
+        seed ^ 0x9e3779b9u, 1, sb);
     for (n = 0; n < WSJTX_SYNTH_N; n++)
         out[n] = (int16_t)(((int)sa[n] + (int)sb[n]) / 2);
 }

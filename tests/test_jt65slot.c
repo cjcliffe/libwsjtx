@@ -66,7 +66,7 @@ static void record_cb(void *ctx, float sync, int snr, float dt, int freq,
 static int16_t epcm[WSJTX_SYNTH_N];
 static float edd[WSJTX_SYNTH_N];
 
-static void slot_case(const char *name, int which,
+static void slot_case(const char *name, int which, int mode65,
     const jt65slot_vec_t *vec)
 {
     wsjtx_jt65code_t *code = wsjtx_jt65code_alloc();
@@ -79,18 +79,24 @@ static void slot_case(const char *name, int which,
 
     if (which == 0)
         wsjtx_synth_jt65(code, "KA1ABC WB9XYZ EN34", 1500.0f, -15.0f,
-            0.0f, 0.0f, 999u, epcm);
+            0.0f, 0.0f, 999u, 1, epcm);
     else if (which == 1)
         wsjtx_synth_jt65(code, "KA1ABC WB9XYZ OOO", 1500.0f, -15.0f,
-            0.0f, 0.0f, 777u, epcm);
+            0.0f, 0.0f, 777u, 1, epcm);
     else if (which == 2)
         wsjtx_synth_jt65(code, "KA1ABC WB9XYZ EN34", 1500.0f, -25.0f,
-            0.0f, 0.0f, 4242u, epcm);
+            0.0f, 0.0f, 4242u, 1, epcm);
     else if (which == 3)
         wsjtx_synth_jt65mix(code, "KA1ABC WB9XYZ EN34", 1500.0f, -15.0f,
             "CQ KA1ABC EN34", 2300.0f, -12.0f, 31337u, epcm);
-    else
+    else if (which == 4)
         wsjtx_synth_noise(12345u, epcm);
+    else if (which == 5)
+        wsjtx_synth_jt65(code, "KA1ABC WB9XYZ EN34", 1500.0f, -15.0f,
+            0.0f, 0.0f, 5150u, 2, epcm);
+    else
+        wsjtx_synth_jt65(code, "KA1ABC WB9XYZ EN34", 1500.0f, -15.0f,
+            0.0f, 0.0f, 9000u, 4, epcm);
     for (i = 0; i < WSJTX_SYNTH_N; i++)
         edd[i] = (float)epcm[i];
 
@@ -123,7 +129,7 @@ static void slot_case(const char *name, int which,
 
         wsjtx_jt65slot_oneshot(slot, edd, WSJTX_SYNTH_N,
             wsjtx_jt65sync_ref(sync), vec->cand[i].freq,
-            vec->cand[i].dt, 1, 1000, 10, &one);
+            vec->cand[i].dt, 1, mode65, 1000, 10, &one);
         if (fabsf(one.sync2 - ref->sync2) >
             1e-3f + 1e-4f * fabsf(ref->sync2))
             bad = 1;
@@ -136,7 +142,7 @@ static void slot_case(const char *name, int which,
         if (fabsf(one.dt - ref->dt) > 1e-3f + 1e-4f * fabsf(ref->dt))
             bad = 1;
         if (one.nft != ref->nft || one.nhist != ref->nhist ||
-            one.nspecial != 0 || one.nsmo != 0)
+            one.nspecial != 0 || one.nsmo != ref->nsmo)
             bad = 1;
         /* Decoded and candidate-free outcomes compare fully;
          * soft competitions on rejected noise take libm noise
@@ -179,8 +185,8 @@ static void slot_case(const char *name, int which,
 
         memset(&one, 0x5a, sizeof(one));
         wsjtx_jt65slot_oneshot(slot, edd, WSJTX_SYNTH_N,
-            wsjtx_jt65sync_ref(sync), 1500.0f, 1.0f, 0, 1000, 10,
-            &one);
+            wsjtx_jt65sync_ref(sync), 1500.0f, 1.0f, 0, mode65, 1000,
+            10, &one);
         ok = one.sync2 == 0.0f && one.dt == 1.0f && one.nft == 0 &&
             one.qual == 0.0f && one.nhist == 0 &&
             memcmp(one.decoded, "                      ", 22) == 0;
@@ -197,8 +203,8 @@ static void slot_case(const char *name, int which,
     }
 
     ncbrows = 0;
-    wsjtx_jt65slot_decode(slot, edd, WSJTX_SYNTH_N, 200, 4000, 1, 1000,
-        10, record_cb, NULL);
+    wsjtx_jt65slot_decode(slot, edd, WSJTX_SYNTH_N, 200, 4000, 1,
+        mode65, 1000, 10, record_cb, NULL);
     ok = ncbrows == vec->ncb;
     for (i = 0; ok && i < ncbrows; i++) {
         const jt65slot_cb_t *ref = &vec->cb[i];
@@ -237,10 +243,12 @@ static void slot_case(const char *name, int which,
 
 int main(void)
 {
-    slot_case("jt65", 0, &slot_vec_jt65);
-    slot_case("ooo", 1, &slot_vec_ooo);
-    slot_case("weak", 2, &slot_vec_weak);
-    slot_case("dual", 3, &slot_vec_dual);
-    slot_case("noise", 4, &slot_vec_noise);
+    slot_case("jt65", 0, 1, &slot_vec_jt65);
+    slot_case("ooo", 1, 1, &slot_vec_ooo);
+    slot_case("weak", 2, 1, &slot_vec_weak);
+    slot_case("dual", 3, 1, &slot_vec_dual);
+    slot_case("noise", 4, 1, &slot_vec_noise);
+    slot_case("modeb", 5, 2, &slot_vec_modeb);
+    slot_case("modec", 6, 4, &slot_vec_modec);
     return fails ? 1 : 0;
 }

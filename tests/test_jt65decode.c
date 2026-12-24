@@ -49,7 +49,8 @@ static void decode_case(const char *name, const char *msg, float snrdb,
     int ntest, nlow, nfail, ipk, nmax, ok;
     float f0, base, qual;
 
-    wsjtx_synth_jt65(code, msg, 1500.0f, snrdb, 0.0f, 0.0f, seed, epcm);
+    wsjtx_synth_jt65(code, msg, 1500.0f, snrdb, 0.0f, 0.0f, seed, 1,
+        epcm);
     for (i = 0; i < WSJTX_SYNTH_N; i++) {
         edd[i] = (float)epcm[i];
         edd7[i] = (float)epcm[i];

@@ -18,9 +18,11 @@ void wsjtx_synth_tone(float f, float a, int16_t *out);
 void wsjtx_synth_noise(uint32_t seed, int16_t *out);
 
 /** Full JT65 transmission of msg at f0 Hz, honest snrdb, starting
- *  at xdt + 1.0 s with drift Hz/min and LCG noise from seed. */
+ *  at xdt + 1.0 s with drift Hz/min and LCG noise from seed.
+ *  mode65 (1, 2, 4) scales the tone spacing. */
 void wsjtx_synth_jt65(wsjtx_jt65code_t *code, const char *msg, float f0,
-    float snrdb, float xdt, float drift, uint32_t seed, int16_t *out);
+    float snrdb, float xdt, float drift, uint32_t seed, int mode65,
+    int16_t *out);
 
 /** Unweighted average of two independent JT65 renders. Levels are
  *  uncalibrated; the mix exercises the multi-candidate path. */

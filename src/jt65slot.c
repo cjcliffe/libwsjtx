@@ -23,6 +23,7 @@ struct wsjtx_jt65slot {
     wsjtx_jt65sync_pattern_t pat;
     float *dd7;
     wsjtx_complex_f *cx;
+    wsjtx_complex_f *cx1;
     wsjtx_complex_f *c5x;
     float *s1;
     float *s2;
@@ -41,13 +42,16 @@ wsjtx_jt65slot_t *wsjtx_jt65slot_alloc(void)
     s->dd7 = (float *)malloc(WSJTX_JT65SLOT_NMAX * sizeof(float));
     s->cx = (wsjtx_complex_f *)malloc(
         WSJTX_JT65SLOT_NMAX / 8 * sizeof(wsjtx_complex_f));
+    s->cx1 = (wsjtx_complex_f *)malloc(
+        WSJTX_JT65SLOT_NMAX / 8 * sizeof(wsjtx_complex_f));
     s->c5x = (wsjtx_complex_f *)malloc(
         WSJTX_JT65SLOT_NMAX / 32 * sizeof(wsjtx_complex_f));
     s->s1 = (float *)malloc(126 * 512 * sizeof(float));
     s->s2 = (float *)malloc(126 * 66 * sizeof(float));
     if (s->code == NULL || s->sync == NULL || s->demod == NULL ||
         s->decode == NULL || s->dd7 == NULL || s->cx == NULL ||
-        s->c5x == NULL || s->s1 == NULL || s->s2 == NULL) {
+        s->cx1 == NULL || s->c5x == NULL || s->s1 == NULL ||
+        s->s2 == NULL) {
         wsjtx_jt65slot_free(s);
         return NULL;
     }
@@ -66,14 +70,15 @@ void wsjtx_jt65slot_free(wsjtx_jt65slot_t *s)
     free(s->s2);
     free(s->s1);
     free(s->c5x);
+    free(s->cx1);
     free(s->cx);
     free(s->dd7);
     free(s);
 }
 
 void wsjtx_jt65slot_oneshot(wsjtx_jt65slot_t *s, const float *dd, int npts,
-    const float *ref, float freq, float dt, int nflip, int ntrials,
-    int naggressive, wsjtx_jt65slot_one_t *one)
+    const float *ref, float freq, float dt, int nflip, int mode65,
+    int ntrials, int naggressive, wsjtx_jt65slot_one_t *one)
 {
     float ccfbest, dtbest, sq0;
     int n5, n6, i, k;
@@ -98,28 +103,57 @@ void wsjtx_jt65slot_oneshot(wsjtx_jt65slot_t *s, const float *dd, int npts,
         (size_t)(WSJTX_JT65SLOT_NMAX - npts) * sizeof(float));
     n5 = wsjtx_jt65demod_filbig(s->demod, s->dd7, npts, freq, 1, ref,
         s->cx, &sq0);
+    if (mode65 == 4) {
+        float f1 = (float)((double)freq + 355.297852);
+
+        n5 = wsjtx_jt65demod_filbig(s->demod, s->dd7, npts, f1, 1, ref,
+            s->cx1, &sq0);
+    }
     n6 = wsjtx_jt65demod_fil6521(s->cx, n5, s->c5x);
     dtbest = dt;
     wsjtx_jt65demod_afc(s->demod, s->c5x, n6, 1378.125f / 4.0f, nflip,
-        1, one->a, &ccfbest, &dtbest);
+        mode65, one->a, &ccfbest, &dtbest);
     dtbest += 0.003628f;
     one->dt = dtbest;
     one->sync2 = 3.7e-4f * ccfbest / sq0;
+    if (mode65 == 4) {
+        memcpy(s->cx, s->cx1, (size_t)(WSJTX_JT65SLOT_NMAX / 8) *
+            sizeof(wsjtx_complex_f));
+    }
     one->a[2] = 0.0f;
     wsjtx_jt65demod_twkfreq(s->cx, n5, one->a);
     wsjtx_jt65demod_specgram(s->demod, s->cx, n5, dtbest, s->s1);
-    for (k = 0; k < 126; k++) {
-        for (i = 0; i < 66; i++)
-            s->s2[k * 66 + i] = s->s1[k * 512 + 256 + i];
+    {
+        float df = 1378.125f / 512.0f;
+
+        for (k = 0; k < 126; k++) {
+            for (i = 0; i < 66; i++) {
+                int jj = i + 1;
+
+                if (mode65 == 2) {
+                    jj = 2 * i + 1;
+                } else if (mode65 == 4) {
+                    float ff = (float)((double)((float)(4 * i) * df) -
+                        355.297852);
+
+                    jj = (int)roundf(ff / df) + 1;
+                }
+                s->s2[k * 66 + i] = s->s1[k * 512 + jj + 255];
+            }
+        }
     }
     wsjtx_jt65decode_decode65b(s->decode, s->code, s->s2, &s->pat,
         nflip, ntrials, naggressive, &one->nft, &one->qual,
         &one->nhist, one->param, one->decoded);
+    /* HF width is zero, so the smoothing loop is inert and the
+     * first index wins. */
+    if (one->nft == 1 && (mode65 == 2 || mode65 == 4))
+        one->nsmo = -1;
 }
 
 void wsjtx_jt65slot_decode(wsjtx_jt65slot_t *s, const float *dd, int npts,
-    int nf1, int nf2, int minsync, int ntrials, int naggressive,
-    wsjtx_jt65slot_cb cb, void *ctx)
+    int nf1, int nf2, int minsync, int mode65, int ntrials,
+    int naggressive, wsjtx_jt65slot_cb cb, void *ctx)
 {
     wsjtx_jt65sync_cand_t ca[300];
     wsjtx_jt65slot_one_t one;
@@ -149,7 +183,7 @@ void wsjtx_jt65slot_decode(wsjtx_jt65slot_t *s, const float *dd, int npts,
         if (sync1 < (float)minsync)
             nflip = 0;
         wsjtx_jt65slot_oneshot(s, dd, npts, wsjtx_jt65sync_ref(s->sync),
-            freq, dtx, nflip, ntrials, naggressive, &one);
+            freq, dtx, nflip, mode65, ntrials, naggressive, &one);
         if (fabsf(one.a[0]) > 10.0f)
             continue;
         {
