@@ -31,4 +31,27 @@ void wsjtx_fft_forward(const wsjtx_fft_t *plan, const float *in,
 void wsjtx_fft_forward_mag2(const wsjtx_fft_t *plan, const float *in,
     float *mag2);
 
+/** Opaque complex forward/backward FFT plan. */
+typedef struct wsjtx_fft_cc wsjtx_fft_cc_t;
+
+/** Allocate a complex plan for n points. n must be >= 1.
+ *  Returns NULL on failure. */
+wsjtx_fft_cc_t *wsjtx_fft_cc_alloc(int n);
+
+/** Release a complex plan. NULL-safe. */
+void wsjtx_fft_cc_free(wsjtx_fft_cc_t *plan);
+
+/** Transform length the complex plan was built for. */
+int wsjtx_fft_cc_size(const wsjtx_fft_cc_t *plan);
+
+/** Complex forward transform, n points. Unscaled. In and out
+ *  must not overlap. Performs no allocation. */
+void wsjtx_fft_cc_forward(const wsjtx_fft_cc_t *plan,
+    const wsjtx_complex_f *in, wsjtx_complex_f *out);
+
+/** Complex backward transform, n points. Unscaled. In and out
+ *  must not overlap. Performs no allocation. */
+void wsjtx_fft_cc_backward(const wsjtx_fft_cc_t *plan,
+    const wsjtx_complex_f *in, wsjtx_complex_f *out);
+
 #endif

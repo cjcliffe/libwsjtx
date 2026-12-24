@@ -268,6 +268,11 @@ float wsjtx_jt65sync_dfref(const wsjtx_jt65sync_t *s)
     return s->dfref;
 }
 
+const float *wsjtx_jt65sync_ref(const wsjtx_jt65sync_t *s)
+{
+    return s->ref;
+}
+
 float wsjtx_jt65sync_ss(const wsjtx_jt65sync_t *s, int j, int i)
 {
     return s->ss[(size_t)i * WSJTX_JT65SYNC_MAXQSYM + j];

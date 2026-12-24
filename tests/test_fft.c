@@ -105,6 +105,68 @@ int main(void)
     free(spec);
     free(mag2);
     free(in);
+
+    {
+        static const int sizes[] = { 1, 7, 12, 512, 1024 };
+        wsjtx_fft_cc_t *cc;
+        wsjtx_complex_f *cin, *cout, *back;
+        int s, n;
+
+        check("cc-alloc-small", wsjtx_fft_cc_alloc(0) == NULL);
+        for (s = 0; s < 5; s++) {
+            n = sizes[s];
+            cin = (wsjtx_complex_f *)malloc((size_t)n * sizeof(*cin));
+            cout = (wsjtx_complex_f *)malloc((size_t)n * sizeof(*cout));
+            back = (wsjtx_complex_f *)malloc((size_t)n * sizeof(*back));
+            if (cin == NULL || cout == NULL || back == NULL) {
+                printf("FAIL cc setup: out of memory\n");
+                return 1;
+            }
+            cc = wsjtx_fft_cc_alloc(n);
+            check("cc-alloc", cc != NULL);
+            if (cc == NULL)
+                return 1;
+            check("cc-size", wsjtx_fft_cc_size(cc) == n);
+            for (i = 0; i < n; i++) {
+                cin[i].re = (float)(i % 7) - 3.0f;
+                cin[i].im = (float)((i * 3) % 5) - 2.0f;
+            }
+            wsjtx_fft_cc_forward(cc, cin, cout);
+            wsjtx_fft_cc_backward(cc, cout, back);
+            for (i = 0; i < n; i++) {
+                if (fabsf(back[i].re / (float)n - cin[i].re) > 1e-3f ||
+                    fabsf(back[i].im / (float)n - cin[i].im) > 1e-3f)
+                    break;
+            }
+            check("cc-roundtrip", i == n);
+            wsjtx_fft_cc_free(cc);
+            free(back);
+            free(cout);
+            free(cin);
+        }
+        wsjtx_fft_cc_free(NULL);
+        cc = wsjtx_fft_cc_alloc(64);
+        if (cc != NULL) {
+            wsjtx_complex_f imp[64], spectrum[64];
+
+            for (i = 0; i < 64; i++) {
+                imp[i].re = 0.0f;
+                imp[i].im = 0.0f;
+            }
+            imp[0].re = 1.0f;
+            wsjtx_fft_cc_forward(cc, imp, spectrum);
+            for (i = 0; i < 64; i++) {
+                if (fabsf(spectrum[i].re - 1.0f) > 1e-4f ||
+                    fabsf(spectrum[i].im) > 1e-4f)
+                    break;
+            }
+            check("cc-impulse", i == 64);
+            wsjtx_fft_cc_free(cc);
+        } else {
+            check("cc-impulse", 0);
+        }
+    }
+
     if (fails == 0)
         printf("fft: all checks passed\n");
     return fails != 0;

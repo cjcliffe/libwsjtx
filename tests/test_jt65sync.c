@@ -504,6 +504,41 @@ static void symspec_case(const char *name, const jt65sync_vec_t *vec,
         closef(wsjtx_jt65sync_ss(s, vec->nqsym - 1, WSJTX_JT65SYNC_NSZ - 1),
             vec->corn[3]);
     report(name, "ss corners", ok);
+    {
+        const float *ref = wsjtx_jt65sync_ref(s);
+        double rsum = 0.0;
+        float rmin, rmax;
+
+        rmin = ref[0];
+        rmax = ref[0];
+        for (i = 0; i < WSJTX_JT65SYNC_NSZ; i++) {
+            rsum += ref[i];
+            if (ref[i] < rmin)
+                rmin = ref[i];
+            if (ref[i] > rmax)
+                rmax = ref[i];
+        }
+        ok = fabs(rsum - vec->ref_sum) <= 100.0 + 1e-6 * fabs(vec->ref_sum);
+        if (!ok) {
+            printf("WORST %s ref sum: got %.9g want %.9g\n", name, rsum,
+                vec->ref_sum);
+        }
+        snprintf(label, sizeof(label), "%s ref sum", name);
+        check(label, ok);
+        worst_abs = 0.0f;
+        worst_rel = 0.0f;
+        ok = closetol(rmin, vec->ref_min, 1e-2f, 1e-4f) &&
+            closetol(rmax, vec->ref_max, 1e-2f, 1e-4f);
+        report(name, "ref minmax", ok);
+        worst_abs = 0.0f;
+        worst_rel = 0.0f;
+        ok = 1;
+        for (k = 0; k < 54; k++) {
+            if (!closetol(ref[k * 64], vec->ref_stride[k], 2.0f, 2e-3f))
+                ok = 0;
+        }
+        report(name, "ref stride", ok);
+    }
     wsjtx_jt65sync_setup(&pat);
     xcor_case(name, s, &pat, svec);
     search_case(name, s, &pat, svec);

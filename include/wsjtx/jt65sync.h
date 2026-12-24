@@ -68,6 +68,9 @@ const float *wsjtx_jt65sync_savg(const wsjtx_jt65sync_t *s);
 /** Bin width in Hz from the last symspec call. */
 float wsjtx_jt65sync_dfref(const wsjtx_jt65sync_t *s);
 
+/** Flattening reference, NSZ bins, from the last symspec call. */
+const float *wsjtx_jt65sync_ref(const wsjtx_jt65sync_t *s);
+
 
 /** Flattened power at time row j and bin i. j ranges over
  *  0 to nqsym - 1, i over 0 to NSZ - 1. */
