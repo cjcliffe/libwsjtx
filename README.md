@@ -1,0 +1,34 @@
+# libwsjtx
+
+A cross-platform plain-C library port of the digital-mode modems from
+[WSJT-X](https://wsjt.sourceforge.io/) (weak-signal communication by K1JT,
+G4WJS, K9AN, and the WSJT development team). Unofficial port: the goal is to
+keep behavior true to the original authors' intent while making the decoders
+easy to embed in new radio projects, including resource-constrained and
+non-desktop targets.
+
+## Status
+
+Scaffolding in progress. No decoder modules are ported yet.
+
+## Layout
+
+- `include/wsjtx/` — public C headers, one per module
+- `src/` — module implementations plus shared DSP helpers
+- `tests/` — test programs registered with CTest
+- `vectors/` — reference audio and expected decoder output
+- `docs/` — API conventions and porting notes
+
+## Build
+
+    cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+    cmake --build build --config Release
+    ctest --test-dir build -C Release --output-on-failure
+
+Requires CMake 3.14 or newer and a C99 compiler. Set
+`-DWSJTX_BUILD_TESTS=OFF` to skip the tests.
+
+## License
+
+GNU General Public License v3.0 or later; see `LICENSE`. This is a
+derivative of WSJT-X and carries the same license.
