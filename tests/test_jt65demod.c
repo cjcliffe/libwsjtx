@@ -186,8 +186,8 @@ static void chain(const char *name, const char *msg, uint32_t seed,
     wsjtx_jt65sync_symspec(sync, ddd, WSJTX_SYNTH_N);
     ref = wsjtx_jt65sync_ref(sync);
     wsjtx_jt65sync_setup(&pat);
-    ncand = wsjtx_jt65sync_search(sync, &pat, 200, 4000, 2.5f, 0, ca,
-        300);
+    ncand = wsjtx_jt65sync_search(sync, &pat, 200, 4000, 2.5f, 0, 0,
+        ca, 300);
     kbest = 0;
     for (i = 1; i < ncand; i++) {
         if (ca[i].sync > ca[kbest].sync)

@@ -101,10 +101,17 @@ void wsjtx_jt65sync_xcor(wsjtx_jt65sync_t *s,
 
 /** Search bins nfa to nfb Hz for sync candidates above thresh.
  *  Needs spectra from symspec. nrobust selects the
- *  median-clipped correlator. Writes at most maxcand candidates
- *  and returns the count. */
+ *  median-clipped correlator. Nonzero bvhf skips slope
+ *  removal and reports the single strongest peak in dB.
+ *  Writes at most maxcand candidates and returns the count. */
 int wsjtx_jt65sync_search(wsjtx_jt65sync_t *s,
     const wsjtx_jt65sync_pattern_t *pat, int nfa, int nfb,
-    float thresh, int nrobust, wsjtx_jt65sync_cand_t *ca, int maxcand);
+    float thresh, int nrobust, int bvhf, wsjtx_jt65sync_cand_t *ca,
+    int maxcand);
+
+/** Fit baseline, amplitude, center, width, and chisqr of a
+ *  Lorentzian line to npts spectrum samples. Pure. a takes
+ *  five entries. */
+void wsjtx_jt65sync_lorentzian(const float *y, int npts, float *a);
 
 #endif

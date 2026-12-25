@@ -105,8 +105,8 @@ static void slot_case(const char *name, int which, int mode65,
 
     wsjtx_jt65sync_symspec(sync, edd, WSJTX_SYNTH_N);
     wsjtx_jt65sync_setup(&pat);
-    ncand = wsjtx_jt65sync_search(sync, &pat, 200, 4000, 2.5f, 0, ca,
-        300);
+    ncand = wsjtx_jt65sync_search(sync, &pat, 200, 4000, 2.5f, 0, 0,
+        ca, 300);
     if (ncand > 50)
         ncand = 50;
     ok = ncand == vec->ncand;
@@ -133,7 +133,8 @@ static void slot_case(const char *name, int which, int mode65,
 
         wsjtx_jt65slot_oneshot(slot, cascade, WSJTX_SYNTH_N,
             wsjtx_jt65sync_ref(sync), vec->cand[i].freq,
-            vec->cand[i].dt, 1, mode65, 1000, 10, &one);
+            vec->cand[i].dt, 1, mode65, 1000, 10, 0.0f, 0, 600,
+            NULL, &one);
         if (ref->gate == 0) {
             wsjtx_jt65sub_subtract(sub, cascade, WSJTX_SYNTH_N,
                 vec->cand[i].freq, ref->dt, pat.mdat,
@@ -193,11 +194,13 @@ static void slot_case(const char *name, int which, int mode65,
 
     {
         wsjtx_jt65slot_one_t one;
+        wsjtx_jt65slot_t *fresh = wsjtx_jt65slot_alloc();
 
         memset(&one, 0x5a, sizeof(one));
-        wsjtx_jt65slot_oneshot(slot, edd, WSJTX_SYNTH_N,
+        wsjtx_jt65slot_oneshot(fresh, edd, WSJTX_SYNTH_N,
             wsjtx_jt65sync_ref(sync), 1500.0f, 1.0f, 0, mode65, 1000,
-            10, &one);
+            10, 0.0f, 0, 600, NULL, &one);
+        wsjtx_jt65slot_free(fresh);
         ok = one.sync2 == 0.0f && one.dt == 1.0f && one.dec.nft == 0 &&
             one.dec.qual == 0.0f && one.dec.nhist == 0 &&
             memcmp(one.dec.decoded, "                      ", 22) == 0;
@@ -216,6 +219,7 @@ static void slot_case(const char *name, int which, int mode65,
     {
         wsjtx_jt65slot_opts_t opts;
 
+        memset(&opts, 0, sizeof(opts));
         opts.nf1 = 200;
         opts.nf2 = 4000;
         opts.minsync = 1;
@@ -228,6 +232,7 @@ static void slot_case(const char *name, int which, int mode65,
         opts.nutc = 0;
         opts.ntol = 600;
         opts.clearave = 0;
+        opts.nfqso = 1500;
         ncbrows = 0;
         wsjtx_jt65slot_decode(slot, edd, WSJTX_SYNTH_N, &opts,
             record_cb, NULL);

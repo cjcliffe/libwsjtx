@@ -112,6 +112,32 @@ void wsjtx_synth_jt65(wsjtx_jt65code_t *code, const char *msg, float f0,
             itone[j] = 0;
         }
     }
+    {
+        size_t mlen = strlen(msg);
+        int nshorthand = 0;
+
+        while (mlen > 0 && msg[mlen - 1] == ' ')
+            mlen--;
+        if (mlen == 2 || mlen == 3) {
+            if (memcmp(msg, "RO", 2) == 0)
+                nshorthand = 2;
+            else if (mlen == 3 && memcmp(msg, "RRR", 3) == 0)
+                nshorthand = 3;
+            else if (memcmp(msg, "73", 2) == 0)
+                nshorthand = 4;
+        }
+        if (nshorthand > 0) {
+            int ntoggle = 0;
+
+            for (j = 0; j < 126; j += 4) {
+                int g;
+
+                for (g = 0; g < 4 && j + g < 126; g++)
+                    itone[j + g] = ntoggle * 10 * nshorthand;
+                ntoggle = (ntoggle + 1) % 2;
+            }
+        }
+    }
 
     synth_lcg = seed;
     k = (int)(SYNTH_RATE + xdt * SYNTH_RATE);

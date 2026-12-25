@@ -2,6 +2,8 @@
 #ifndef WSJTX_JT65DECODE_H
 #define WSJTX_JT65DECODE_H
 
+#include <stdint.h>
+
 /** JT65 message decode: symbol likelihoods, soft-decision
  *  Reed-Solomon decode, and message unpacking. First cut covers
  *  the unhinted single-signal path; a-priori and hinted passes
@@ -60,5 +62,63 @@ void wsjtx_jt65decode_decode65b(wsjtx_jt65decode_t *d,
     wsjtx_jt65code_t *code, const float *s2,
     const wsjtx_jt65sync_pattern_t *pat, int nflip, int ntrials,
     int naggressive, wsjtx_jt65decode_result_t *res);
+
+#define WSJTX_JT65HINT_MAXCALLS 10000
+#define WSJTX_JT65HINT_MAXMSG 20065
+
+/** One parsed CALL3 entry: callsign and grid. Longer input
+ *  truncates to 6 and 4 characters; shorter input pads. */
+typedef struct {
+    char call[7];
+    char grid[5];
+} wsjtx_jt65hint_call_t;
+
+/** Hinted-decode outcome. ipk/ipk2 are 1-based bank rows,
+ *  ipk2 0 when no runner-up; decoded is blank-padded. */
+typedef struct {
+    int nused;
+    int ipk, ipk2;
+    float u1, u2, bias, qual;
+    char decoded[23];
+} wsjtx_jt65hint_result_t;
+
+/** Hinted decode over a message bank built from calls plus
+ *  mycall/hiscall/hisgrid: matched filters on s3 with the
+ *  mrs/mrs2 symbol ranks. Ports hint65; the bank persists
+ *  in d for the getters below. Out-of-range ncalls clamps. */
+void wsjtx_jt65decode_hint65(wsjtx_jt65decode_t *d,
+    wsjtx_jt65code_t *code, const float *s3, const int *mrs,
+    const int *mrs2, int nadd, int nflip, const char *mycall,
+    const char *hiscall, const char *hisgrid,
+    const wsjtx_jt65hint_call_t *calls, int ncalls,
+    wsjtx_jt65hint_result_t *res);
+
+/** Bank messages and channel symbols from the last hint65
+ *  call, nused rows of 22+NUL chars and 63 symbols. */
+const char (*wsjtx_jt65decode_hint_msgs(
+    const wsjtx_jt65decode_t *d))[23];
+const int8_t (*wsjtx_jt65decode_hint_syms(
+    const wsjtx_jt65decode_t *d))[63];
+
+/** Hinted-fallback options for decode65b. The bank inputs
+ *  match hint65; NULL disables the fallback. */
+typedef struct {
+    int nhint;
+    const char *mycall;
+    const char *hiscall;
+    const char *hisgrid;
+    const wsjtx_jt65hint_call_t *calls;
+    int ncalls;
+} wsjtx_jt65hint_opts_t;
+
+/** Decode with hinted fallback after soft-decision failure.
+ *  nadd counts the spectra summed into s2. nft 2 marks a
+ *  hinted decode. */
+void wsjtx_jt65decode_decode65b_hint(wsjtx_jt65decode_t *d,
+    wsjtx_jt65code_t *code, const float *s2,
+    const wsjtx_jt65sync_pattern_t *pat, int nflip, int nadd,
+    int ntrials, int naggressive,
+    const wsjtx_jt65hint_opts_t *hint,
+    wsjtx_jt65decode_result_t *res);
 
 #endif

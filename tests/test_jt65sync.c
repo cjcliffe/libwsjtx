@@ -7,6 +7,8 @@
 #include <wsjtx/jt65sync.h>
 #include "synth.h"
 #include "jt65sync_vectors.inc"
+#include "jt65lor_vectors.inc"
+#include "jt65vsearch_vectors.inc"
 
 static int fails = 0;
 
@@ -367,9 +369,9 @@ static void search_case(const char *name, wsjtx_jt65sync_t *s,
     char label[64];
     int ncand, ncandr, k, ok;
 
-    ncand = wsjtx_jt65sync_search(s, pat, 200, 4000, 2.5f, 0, ca,
+    ncand = wsjtx_jt65sync_search(s, pat, 200, 4000, 2.5f, 0, 0, ca,
         WSJTX_JT65SYNC_MAXCAND);
-    ncandr = wsjtx_jt65sync_search(s, pat, 200, 4000, 2.5f, 1, car,
+    ncandr = wsjtx_jt65sync_search(s, pat, 200, 4000, 2.5f, 1, 0, car,
         WSJTX_JT65SYNC_MAXCAND);
     snprintf(label, sizeof(label), "%s ncand", name);
     check(label, ncand == vec->ncand);
@@ -562,11 +564,111 @@ static void symspecs(void)
     wsjtx_jt65code_free(code);
 }
 
+static void lor_case(const jt65lor_case_t *c)
+{
+    wsjtx_jt65code_t *code = wsjtx_jt65code_alloc();
+    wsjtx_jt65sync_t *s = wsjtx_jt65sync_alloc();
+    const float *savg;
+    float df = 12000.0f / 8192.0f;
+    float a[5];
+    int ia, ib, nz, i, ok;
+
+    if (c->kind == 'n') {
+        wsjtx_synth_noise(c->seed, pcm);
+    } else if (c->kind == 't') {
+        wsjtx_synth_tone(1500.0f, 10000.0f, pcm);
+    } else {
+        wsjtx_synth_jt65(code, c->msg, c->f0, c->snr, 0.0f, 0.0f,
+            c->seed, c->modemode, pcm);
+    }
+    for (i = 0; i < WSJTX_SYNTH_N; i++)
+        dd[i] = (float)pcm[i];
+    wsjtx_jt65sync_symspec(s, dd, WSJTX_SYNTH_N);
+    savg = wsjtx_jt65sync_savg(s);
+    ia = (int)roundf((float)(c->nfa - 100) / df);
+    if (ia < 1)
+        ia = 1;
+    ib = (int)roundf((float)(c->nfb + 100) / df);
+    if (ib > WSJTX_JT65SYNC_NSZ)
+        ib = WSJTX_JT65SYNC_NSZ;
+    nz = ib - ia + 1;
+    ok = ia == c->ia && nz == c->nz;
+    wsjtx_jt65sync_lorentzian(savg + ia - 1, nz, a);
+    worst_abs = 0.0f;
+    worst_rel = 0.0f;
+    for (i = 0; ok && i < 5; i++) {
+        if (!closetol(a[i], c->a[i], 1e-2f, 1e-3f))
+            ok = 0;
+    }
+    report(c->name, "lorentzian", ok);
+    wsjtx_jt65sync_free(s);
+    wsjtx_jt65code_free(code);
+}
+
+static void lorentzians(void)
+{
+    size_t i;
+
+    for (i = 0; i < sizeof(jt65lor_cases) / sizeof(jt65lor_cases[0]);
+        i++)
+        lor_case(&jt65lor_cases[i]);
+}
+
+static void vsearch_case(const jt65vsearch_case_t *c)
+{
+    wsjtx_jt65code_t *code = wsjtx_jt65code_alloc();
+    wsjtx_jt65sync_t *s = wsjtx_jt65sync_alloc();
+    wsjtx_jt65sync_pattern_t pat;
+    wsjtx_jt65sync_cand_t ca[WSJTX_JT65SYNC_MAXCAND];
+    int i, k, ncand, ok;
+
+    if (c->kind == 'n') {
+        wsjtx_synth_noise(c->seed, pcm);
+    } else {
+        wsjtx_synth_jt65(code, c->msg, c->f0, c->snr, 0.0f, 0.0f,
+            c->seed, c->modemode, pcm);
+    }
+    for (i = 0; i < WSJTX_SYNTH_N; i++)
+        dd[i] = (float)pcm[i];
+    wsjtx_jt65sync_symspec(s, dd, WSJTX_SYNTH_N);
+    wsjtx_jt65sync_setup(&pat);
+    ncand = wsjtx_jt65sync_search(s, &pat, c->nfa, c->nfb, c->thresh,
+        c->nrobust, c->bvhf, ca, WSJTX_JT65SYNC_MAXCAND);
+    if (ncand > 50)
+        ncand = 50;
+    ok = ncand == c->ncand;
+    worst_abs = 0.0f;
+    worst_rel = 0.0f;
+    for (k = 0; ok && k < ncand; k++) {
+        if (ca[k].freq != c->cand[k].freq ||
+            ca[k].flip != c->cand[k].flip)
+            ok = 0;
+        if (!closetol(ca[k].dt, c->cand[k].dt, DT_ABS, DT_REL))
+            ok = 0;
+        if (!closetol(ca[k].sync, c->cand[k].sync, SYNC_ABS, SYNC_REL))
+            ok = 0;
+    }
+    report(c->name, "vsearch", ok);
+    wsjtx_jt65sync_free(s);
+    wsjtx_jt65code_free(code);
+}
+
+static void vsearches(void)
+{
+    size_t i;
+
+    for (i = 0; i < sizeof(jt65vsearch_cases) /
+        sizeof(jt65vsearch_cases[0]); i++)
+        vsearch_case(&jt65vsearch_cases[i]);
+}
+
 int main(void)
 {
     patterns();
     utils();
     slopes();
     symspecs();
+    lorentzians();
+    vsearches();
     return fails ? 1 : 0;
 }

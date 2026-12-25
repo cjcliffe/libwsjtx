@@ -60,8 +60,8 @@ static void decode_case(const char *name, const char *msg, float snrdb,
     wsjtx_jt65sync_symspec(sync, edd, WSJTX_SYNTH_N);
     ref = wsjtx_jt65sync_ref(sync);
     wsjtx_jt65sync_setup(&pat);
-    ncand = wsjtx_jt65sync_search(sync, &pat, 200, 4000, 2.5f, 0, ca,
-        300);
+    ncand = wsjtx_jt65sync_search(sync, &pat, 200, 4000, 2.5f, 0, 0,
+        ca, 300);
     kbest = 0;
     for (i = 1; i < ncand; i++) {
         if (ca[i].sync > ca[kbest].sync)
@@ -243,8 +243,11 @@ static void decode_case(const char *name, const char *msg, float snrdb,
                     ok = 0;
             }
         } else {
+            /* Failed decodes report the last soft-decision
+             * codeword, matching the upstream channel-symbol
+             * common block. */
             for (i = 0; i < 63; i++) {
-                if (res.chansym[i] != 0)
+                if (res.chansym[i] != correct[i])
                     ok = 0;
             }
         }

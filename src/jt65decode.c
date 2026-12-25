@@ -19,6 +19,10 @@ static const int ftrsd_perr[8][8] = {
 
 struct wsjtx_jt65decode {
     void *rs;
+    int ltext;
+    int correct[63];
+    char hmsgs[WSJTX_JT65HINT_MAXMSG][23];
+    int8_t hsyms[WSJTX_JT65HINT_MAXMSG][63];
 };
 
 wsjtx_jt65decode_t *wsjtx_jt65decode_alloc(void)
@@ -32,6 +36,8 @@ wsjtx_jt65decode_t *wsjtx_jt65decode_alloc(void)
         free(d);
         return NULL;
     }
+    d->ltext = 0;
+    memset(d->correct, 0, sizeof(d->correct));
     return d;
 }
 
@@ -268,9 +274,20 @@ void wsjtx_jt65decode_decode65b(wsjtx_jt65decode_t *d,
     const wsjtx_jt65sync_pattern_t *pat, int nflip, int ntrials,
     int naggressive, wsjtx_jt65decode_result_t *res)
 {
+    wsjtx_jt65decode_decode65b_hint(d, code, s2, pat, nflip, 0,
+        ntrials, naggressive, NULL, res);
+}
+
+void wsjtx_jt65decode_decode65b_hint(wsjtx_jt65decode_t *d,
+    wsjtx_jt65code_t *code, const float *s2,
+    const wsjtx_jt65sync_pattern_t *pat, int nflip, int nadd,
+    int ntrials, int naggressive, const wsjtx_jt65hint_opts_t *hint,
+    wsjtx_jt65decode_result_t *res)
+{
     float s3[63 * 64];
     int mrsym[63], mrprob[63], mr2sym[63], mr2prob[63];
-    int correct[63], ap[12];
+    int mrs[63], mrs2[63];
+    int ap[12];
     float base;
     int ntest, nlow, nfail = 0, ipk, ncount, ntry;
     int i, j;
@@ -286,7 +303,6 @@ void wsjtx_jt65decode_decode65b(wsjtx_jt65decode_t *d,
     res->nhist = 0;
     memset(res->decoded, ' ', 22);
     res->decoded[22] = '\0';
-    memset(res->chansym, 0, sizeof(res->chansym));
     base = wsjtx_jt65sync_pctile(s3, 63 * 64, 50);
     for (i = 0; i < 63 * 64; i++)
         s3[i] /= base;
@@ -303,9 +319,12 @@ void wsjtx_jt65decode_decode65b(wsjtx_jt65decode_t *d,
             s3[j * 64 + ipk - 1] = base;
         if (nfail > 30) {
             ncount = -1;
+            memcpy(res->chansym, d->correct, sizeof(res->chansym));
             goto suppress;
         }
     }
+    memcpy(mrs, mrsym, sizeof(mrs));
+    memcpy(mrs2, mr2sym, sizeof(mrs2));
     wsjtx_jt65code_gray(mrsym, 63, -1);
     wsjtx_jt65code_interleave(mrsym, -1);
     wsjtx_jt65code_interleave(mrprob, -1);
@@ -316,7 +335,7 @@ void wsjtx_jt65decode_decode65b(wsjtx_jt65decode_t *d,
         ap[i] = -1;
     ntry = 0;
     wsjtx_jt65decode_ftrsd(d, mrsym, mrprob, mr2sym, mr2prob, s3, ap,
-        ntrials, correct, res->param, &ntry);
+        ntrials, d->correct, res->param, &ntry);
     res->qual = 0.001f * res->param[7];
     {
         int ntotal = res->param[5];
@@ -331,22 +350,45 @@ void wsjtx_jt65decode_decode65b(wsjtx_jt65decode_t *d,
         if (ntotal <= nd0 && rtt <= r0)
             res->nft = 1;
     }
-    ncount = -1;
-    memset(res->decoded, ' ', 22);
-    if (res->nft > 0) {
-        int dat4[12];
+    if (res->nft == 0 && hint != NULL && hint->nhint) {
+        wsjtx_jt65hint_result_t hr;
+        float qmin = 2.0f - 0.1f * (float)naggressive;
 
-        for (i = 0; i < 12; i++)
-            dat4[i] = correct[11 - i];
-        for (i = 0; i < 63; i++)
-            res->chansym[i] = correct[62 - i];
-        wsjtx_jt65code_interleave(res->chansym, 1);
-        wsjtx_jt65code_gray(res->chansym, 63, 1);
-        wsjtx_jt65code_unpack(code, dat4, res->decoded);
-        ncount = 0;
-        if (nflip < 0 && (dat4[9] & 8) != 0)
-            ncount = -1;
+        wsjtx_jt65decode_hint65(d, code, s3, mrs, mrs2, nadd, nflip,
+            hint->mycall, hint->hiscall, hint->hisgrid, hint->calls,
+            hint->ncalls, &hr);
+        res->qual = hr.qual;
+        ncount = -1;
+        memset(res->decoded, ' ', 22);
+        if (hr.qual >= qmin) {
+            res->nft = 2;
+            memcpy(res->decoded, hr.decoded, 22);
+            ncount = 0;
+        }
+    } else {
+        ncount = -1;
+        memset(res->decoded, ' ', 22);
+        d->ltext = 0;
+        if (res->nft > 0) {
+            int dat4[12];
+            int tmp[63];
+
+            for (i = 0; i < 12; i++)
+                dat4[i] = d->correct[11 - i];
+            for (i = 0; i < 63; i++)
+                tmp[i] = d->correct[62 - i];
+            memcpy(d->correct, tmp, sizeof(tmp));
+            wsjtx_jt65code_interleave(d->correct, 1);
+            wsjtx_jt65code_gray(d->correct, 63, 1);
+            wsjtx_jt65code_unpack(code, dat4, res->decoded);
+            ncount = 0;
+            if ((dat4[9] & 8) != 0)
+                d->ltext = 1;
+        }
     }
+    memcpy(res->chansym, d->correct, sizeof(res->chansym));
+    if (nflip < 0 && d->ltext)
+        ncount = -1;
 suppress:
     if (memcmp(res->decoded, "000AAA ", 7) == 0 ||
         memcmp(res->decoded, "0L6MWK ", 7) == 0)
@@ -356,4 +398,209 @@ suppress:
         memset(res->decoded, ' ', 22);
         res->decoded[22] = '\0';
     }
+    if (res->nft == 1 && res->param[1] < 0)
+        memset(res->decoded, ' ', 22);
+}
+
+static const char hint_rpt[63][5] = {
+    "-01", "-02", "-03", "-04", "-05",
+    "-06", "-07", "-08", "-09", "-10",
+    "-11", "-12", "-13", "-14", "-15",
+    "-16", "-17", "-18", "-19", "-20",
+    "-21", "-22", "-23", "-24", "-25",
+    "-26", "-27", "-28", "-29", "-30",
+    "R-01", "R-02", "R-03", "R-04", "R-05",
+    "R-06", "R-07", "R-08", "R-09", "R-10",
+    "R-11", "R-12", "R-13", "R-14", "R-15",
+    "R-16", "R-17", "R-18", "R-19", "R-20",
+    "R-21", "R-22", "R-23", "R-24", "R-25",
+    "R-26", "R-27", "R-28", "R-29", "R-30",
+    "RO", "RRR", "73"
+};
+
+static void hint_pad(char *dst, int n, const char *src)
+{
+    int i, len = 0;
+
+    if (src == NULL)
+        src = "";
+    while (len < n && src[len] != '\0')
+        len++;
+    for (i = 0; i < n; i++)
+        dst[i] = i < len ? src[i] : ' ';
+}
+
+static int hint_blank(const char *s, int n)
+{
+    int i;
+
+    for (i = 0; i < n; i++) {
+        if (s[i] != ' ')
+            return 0;
+    }
+    return 1;
+}
+
+static void hint_bank(wsjtx_jt65decode_t *d, wsjtx_jt65code_t *code,
+    const char *mycall, const char *hiscall, const char *hisgrid,
+    const wsjtx_jt65hint_call_t *calls, int ncalls, int *nused)
+{
+    char my[6], hi[6], gr[4];
+    char msg[23];
+    int dat[12], rev[63];
+    int i, m, t, j = 0, itype;
+
+    hint_pad(my, 6, mycall);
+    hint_pad(hi, 6, hiscall);
+    hint_pad(gr, 4, hisgrid);
+    for (i = -1; i <= ncalls; i++) {
+        int mz = 2;
+
+        if (i == 0 && hint_blank(hi, 6) && hint_blank(gr, 4))
+            continue;
+        if (i == -1)
+            mz = 1;
+        if (i == 0)
+            mz = 65;
+        for (m = 1; m <= mz; m++) {
+            for (t = 0; t < 22; t++)
+                msg[t] = ' ';
+            msg[22] = '\0';
+            if (i == -1) {
+                memcpy(msg, "0123456789ABC", 13);
+            } else if (i == 0) {
+                if (m == 1) {
+                    memcpy(msg, my, 6);
+                    msg[6] = ' ';
+                    memcpy(msg + 7, hi, 6);
+                    msg[13] = ' ';
+                    memcpy(msg + 14, gr, 4);
+                } else if (m == 2) {
+                    memcpy(msg, "CQ ", 3);
+                    memcpy(msg + 3, hi, 6);
+                    msg[9] = ' ';
+                    memcpy(msg + 10, gr, 4);
+                } else {
+                    char rpt[4];
+
+                    hint_pad(rpt, 4, hint_rpt[m - 3]);
+                    memcpy(msg, my, 6);
+                    msg[6] = ' ';
+                    memcpy(msg + 7, hi, 6);
+                    msg[13] = ' ';
+                    memcpy(msg + 14, rpt, 4);
+                }
+            } else {
+                char call[6], grid[4];
+
+                hint_pad(call, 6, calls[i - 1].call);
+                hint_pad(grid, 4, calls[i - 1].grid);
+                if (m == 1) {
+                    memcpy(msg, my, 6);
+                    msg[6] = ' ';
+                    memcpy(msg + 7, call, 6);
+                    msg[13] = ' ';
+                    memcpy(msg + 14, grid, 4);
+                } else {
+                    memcpy(msg, "CQ ", 3);
+                    memcpy(msg + 3, call, 6);
+                    msg[9] = ' ';
+                    memcpy(msg + 10, grid, 4);
+                }
+            }
+            wsjtx_jt65code_format(msg);
+            wsjtx_jt65code_pack(code, msg, dat, &itype);
+            wsjtx_jt65code_rs_encode(code, dat, rev);
+            wsjtx_jt65code_interleave(rev, 1);
+            wsjtx_jt65code_gray(rev, 63, 1);
+            memcpy(d->hmsgs[j], msg, 23);
+            for (t = 0; t < 63; t++)
+                d->hsyms[j][t] = (int8_t)rev[t];
+            j++;
+        }
+    }
+    *nused = j;
+}
+
+void wsjtx_jt65decode_hint65(wsjtx_jt65decode_t *d,
+    wsjtx_jt65code_t *code, const float *s3, const int *mrs,
+    const int *mrs2, int nadd, int nflip, const char *mycall,
+    const char *hiscall, const char *hisgrid,
+    const wsjtx_jt65hint_call_t *calls, int ncalls,
+    wsjtx_jt65hint_result_t *res)
+{
+    char msg00[22];
+    float ref0 = 0.0f, u1 = -99.0f, u2 = -99.0f;
+    int nused, ipk = 1, ipk2 = 0;
+    int k, j;
+
+    if (ncalls < 0 || (ncalls > 0 && calls == NULL))
+        ncalls = 0;
+    if (ncalls > WSJTX_JT65HINT_MAXCALLS)
+        ncalls = WSJTX_JT65HINT_MAXCALLS;
+    hint_bank(d, code, mycall, hiscall, hisgrid, calls, ncalls,
+        &nused);
+    for (j = 0; j < 63; j++)
+        ref0 += s3[j * 64 + mrs[j]];
+    for (k = 0; k < 22; k++)
+        msg00[k] = ' ';
+    for (k = 0; k < nused; k++) {
+        float psum, ref, p;
+
+        if (k + 1 >= 2 && k + 1 <= 64 && nflip < 0)
+            continue;
+        if (nflip <= 0 && memcmp(d->hmsgs[k], "CQ ", 3) == 0)
+            continue;
+        psum = 0.0f;
+        ref = ref0;
+        for (j = 0; j < 63; j++) {
+            int sym = d->hsyms[k][j];
+
+            psum += s3[j * 64 + sym];
+            if (sym == mrs[j])
+                ref = ref - s3[j * 64 + sym] +
+                    s3[j * 64 + mrs2[j]];
+        }
+        p = psum / ref;
+        if (p > u1) {
+            if (memcmp(d->hmsgs[k], msg00, 22) != 0) {
+                ipk2 = ipk;
+                u2 = u1;
+            }
+            u1 = p;
+            ipk = k + 1;
+            memcpy(msg00, d->hmsgs[k], 22);
+        }
+        if (memcmp(d->hmsgs[k], msg00, 22) != 0 && p > u2) {
+            u2 = p;
+            ipk2 = k + 1;
+        }
+    }
+    res->nused = nused;
+    res->ipk = ipk;
+    res->ipk2 = ipk2;
+    res->u1 = u1;
+    res->u2 = u2;
+    res->bias = 1.12f * u2 > 0.35f ? 1.12f * u2 : 0.35f;
+    if (nadd >= 4)
+        res->bias = 1.08f * u2 > 0.45f ? 1.08f * u2 : 0.45f;
+    if (nadd >= 8)
+        res->bias = 1.04f * u2 > 0.60f ? 1.04f * u2 : 0.60f;
+    res->qual = 100.0f * (u1 - res->bias);
+    memset(res->decoded, ' ', 22);
+    res->decoded[22] = '\0';
+    if (res->qual >= 1.0f)
+        memcpy(res->decoded, d->hmsgs[ipk - 1], 22);
+}
+
+const char (*wsjtx_jt65decode_hint_msgs(
+    const wsjtx_jt65decode_t *d))[23]
+{
+    return d->hmsgs;
+}
+
+const int8_t (*wsjtx_jt65decode_hint_syms(
+    const wsjtx_jt65decode_t *d))[63]
+{
+    return d->hsyms;
 }

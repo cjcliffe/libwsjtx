@@ -25,7 +25,8 @@ void wsjtx_synth_noisen(uint32_t seed, int16_t *out, int n);
 
 /** Full JT65 transmission of msg at f0 Hz, honest snrdb, starting
  *  at xdt + 1.0 s with drift Hz/min and LCG noise from seed.
- *  mode65 (1, 2, 4) scales the tone spacing. */
+ *  mode65 (1, 2, 4) scales the tone spacing. A two- or
+ *  three-letter RO/RRR/73 message renders shorthand tones. */
 void wsjtx_synth_jt65(wsjtx_jt65code_t *code, const char *msg, float f0,
     float snrdb, float xdt, float drift, uint32_t seed, int mode65,
     int16_t *out);

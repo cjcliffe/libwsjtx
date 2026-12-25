@@ -143,6 +143,7 @@ struct wsjtx_jt65demod {
     wsjtx_fft_t *plan_big;
     wsjtx_fft_cc_t *plan_small;
     wsjtx_fft_cc_t *plan_sym;
+    wsjtx_fft_cc_t *plan_sh;
     float *rca;
     wsjtx_complex_f *ca;
     float *rfilt;
@@ -164,6 +165,7 @@ wsjtx_jt65demod_t *wsjtx_jt65demod_alloc(void)
     d->plan_big = wsjtx_fft_alloc(WSJTX_JT65DEMOD_NFFT1);
     d->plan_small = wsjtx_fft_cc_alloc(WSJTX_JT65DEMOD_NFFT2);
     d->plan_sym = wsjtx_fft_cc_alloc(512);
+    d->plan_sh = wsjtx_fft_cc_alloc(2048);
     d->rca = (float *)malloc(
         (size_t)WSJTX_JT65DEMOD_NFFT1 * sizeof(float));
     d->ca = (wsjtx_complex_f *)malloc(
@@ -178,9 +180,9 @@ wsjtx_jt65demod_t *wsjtx_jt65demod_alloc(void)
     cfilt = (wsjtx_complex_f *)malloc(
         (size_t)WSJTX_JT65DEMOD_NFFT2 * sizeof(*cfilt));
     if (d->plan_big == NULL || d->plan_small == NULL ||
-        d->plan_sym == NULL || d->rca == NULL || d->ca == NULL ||
-        d->rfilt == NULL || d->work == NULL || d->csx == NULL ||
-        d->fss == NULL || cfilt == NULL) {
+        d->plan_sym == NULL || d->plan_sh == NULL || d->rca == NULL ||
+        d->ca == NULL || d->rfilt == NULL || d->work == NULL ||
+        d->csx == NULL || d->fss == NULL || cfilt == NULL) {
         free(cfilt);
         wsjtx_jt65demod_free(d);
         return NULL;
@@ -211,6 +213,7 @@ void wsjtx_jt65demod_free(wsjtx_jt65demod_t *d)
     wsjtx_fft_free(d->plan_big);
     wsjtx_fft_cc_free(d->plan_small);
     wsjtx_fft_cc_free(d->plan_sym);
+    wsjtx_fft_cc_free(d->plan_sh);
     free(d->rca);
     free(d->ca);
     free(d->rfilt);
@@ -450,6 +453,125 @@ void wsjtx_jt65demod_afc(wsjtx_jt65demod_t *d, const wsjtx_complex_f *cx,
         float t = 1378.125f / fsample;
 
         *ccfbest = ccfmax * t * t;
+    }
+}
+
+/* Peak-to-rms ratio over a tone band, skipping the peak
+ * bins. Ports sh65snr; the upstream dead accumulators stay
+ * out. */
+static float demod_shsnr(const float *x, int nz)
+{
+    float smax = -1.0e30f, s = 0.0f, ave, sq = 0.0f;
+    int ipk = 0, ns = 0, i;
+
+    for (i = 0; i < nz; i++) {
+        if (x[i] > smax) {
+            ipk = i;
+            smax = x[i];
+        }
+    }
+    for (i = 0; i < nz; i++) {
+        if (abs(i - ipk) >= 3) {
+            s += x[i];
+            ns++;
+        }
+    }
+    ave = s / (float)ns;
+    for (i = 0; i < nz; i++) {
+        if (abs(i - ipk) >= 3) {
+            float d = x[i] - ave;
+
+            sq += d * d;
+        }
+    }
+    return (smax - ave) / sqrtf(sq / (float)(nz - 2));
+}
+
+void wsjtx_jt65demod_sh65(wsjtx_jt65demod_t *d,
+    const wsjtx_complex_f *cx, int n5, int mode65, int ntol,
+    float *xdf, int *nspecial, float *snrdb)
+{
+    wsjtx_complex_f c[2048], cb[2048];
+    float ss[16 * 2048];
+    float sigmax[16];
+    int ipk[16];
+    float df = 1378.1285f / 2048.0f;
+    int nfac = 40 * mode65;
+    int ia2 = -1023, ib2 = 1024;
+    int lo = (int)roundf(-(float)ntol / df);
+    int hi = (int)roundf((float)ntol / df + 4.1f * (float)nfac);
+    int nbest = 0, n2best, n, i, iblk, ia;
+    float sbest = 0.0f;
+
+    (void)n5;
+    if (lo > ia2)
+        ia2 = lo;
+    if (hi < ib2)
+        ib2 = hi;
+    for (i = 0; i < 16 * 2048; i++)
+        ss[i] = 0.0f;
+    ia = 0;
+    for (iblk = 0; iblk < 272; iblk++) {
+        n = iblk % 16;
+        for (i = 0; i < 2048; i++)
+            c[i] = cx[ia + i];
+        ia += 256;
+        wsjtx_fft_cc_backward(d->plan_sh, c, cb);
+        for (i = 0; i < 2048; i++) {
+            int j = i <= 1024 ? i : i - 2048;
+
+            ss[n * 2048 + j + 1023] += wsjtx_cabs2(cb[i]);
+        }
+    }
+    for (i = 0; i < 16 * 2048; i++)
+        ss[i] *= 1.0e-5f;
+    for (i = 0; i < 2 * mode65; i++)
+        wsjtx_jt65demod_smo121(ss, 16 * 2048);
+    for (n = 0; n < 16; n++) {
+        sigmax[n] = 0.0f;
+        ipk[n] = 0;
+        for (i = ia2; i <= ib2; i++) {
+            float sig = ss[n * 2048 + i + 1023];
+
+            if (sig >= sigmax[n]) {
+                ipk[n] = i;
+                sigmax[n] = sig;
+                if (sig >= sbest) {
+                    sbest = sig;
+                    nbest = n;
+                }
+            }
+        }
+    }
+    n2best = nbest + 8;
+    if (n2best > 15)
+        n2best = nbest - 8;
+    *xdf = (float)(ipk[nbest] < ipk[n2best] ?
+        ipk[nbest] : ipk[n2best]) * df;
+    *nspecial = 0;
+    if (fabsf(*xdf) <= (float)ntol) {
+        int idiff = abs(ipk[nbest] - ipk[n2best]);
+        float xk = (float)idiff / (float)nfac;
+        int k = (int)roundf(xk);
+        int iderr = (int)roundf((xk - (float)k) * (float)nfac);
+        int maxerr = (int)roundf(0.02f * (float)abs(idiff) + 0.51f);
+
+        if (abs(iderr) <= maxerr && k >= 2 && k <= 4)
+            *nspecial = k;
+        *snrdb = -30.0f;
+        if (*nspecial > 0) {
+            float snr1 = demod_shsnr(
+                ss + nbest * 2048 + ia2 + 1023, ib2 - ia2 + 1);
+            float snr2 = demod_shsnr(
+                ss + n2best * 2048 + ia2 + 1023, ib2 - ia2 + 1);
+            float snr = 0.5f * (snr1 + snr2);
+
+            *snrdb = wsjtx_jt65sync_db(snr) -
+                wsjtx_jt65sync_db(2500.0f / df) -
+                wsjtx_jt65sync_db(sqrtf(272.0f / 4.0f)) + 8.0f;
+            if (snr1 < 4.0f || snr2 < 4.0f || snr < 5.0f)
+                *nspecial = 0;
+        }
     }
 }
 

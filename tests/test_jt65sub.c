@@ -45,7 +45,7 @@ static void sub_case(const char *name, const char *msg, uint32_t seed,
     wsjtx_jt65sync_symspec(sync, edd, WSJTX_SYNTH_N);
     wsjtx_jt65slot_oneshot(slot, edd, WSJTX_SYNTH_N,
         wsjtx_jt65sync_ref(sync), vec->f0, vec->dt, vec->nflip, 1,
-        ntrials, 10, &one);
+        ntrials, 10, 0.0f, 0, 600, NULL, &one);
     ok = one.dec.nft == vec->nft &&
         memcmp(one.dec.decoded, vec->decoded, 22) == 0;
     for (i = 0; ok && i < 63; i++) {

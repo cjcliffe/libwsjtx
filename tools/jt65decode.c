@@ -138,6 +138,7 @@ int main(int argc, char **argv)
     {
         wsjtx_jt65slot_opts_t opts;
 
+        memset(&opts, 0, sizeof(opts));
         opts.nf1 = nf1;
         opts.nf2 = nf2;
         opts.minsync = minsync;
@@ -150,6 +151,7 @@ int main(int argc, char **argv)
         opts.nutc = 0;
         opts.ntol = 600;
         opts.clearave = 0;
+        opts.nfqso = 1500;
         wsjtx_jt65slot_decode(slot, dd, npts, &opts, print_cb, NULL);
     }
     rc = 0;

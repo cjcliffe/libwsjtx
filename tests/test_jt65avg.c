@@ -95,6 +95,7 @@ int main(void)
     wsjtx_jt65slot_opts_t opts;
     int p, i, k, ok;
 
+    memset(&opts, 0, sizeof(opts));
     opts.nf1 = 200;
     opts.nf2 = 4000;
     opts.minsync = 1;
@@ -105,6 +106,7 @@ int main(void)
     opts.pass_cb = record_pass;
     opts.navg = 1;
     opts.ntol = 50;
+    opts.nfqso = 1500;
     ncbrows = 0;
     npass_rows = 0;
     for (p = 0; p < 3; p++) {
@@ -157,7 +159,8 @@ int main(void)
 
             wsjtx_jt65slot_oneshot(slot, edd, WSJTX_SYNTH_N,
                 wsjtx_jt65sync_ref(sync), avg_periods[p].cand[i].freq,
-                avg_periods[p].cand[i].dt, 1, 1, 1000, 10, &one);
+                avg_periods[p].cand[i].dt, 1, 1, 1000, 10, 0.0f, 0,
+                50, NULL, &one);
             if (fabsf(one.sync2 - ref->sync2) >
                 1e-3f + 1e-4f * ref->sync2)
                 bad = 1;

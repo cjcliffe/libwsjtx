@@ -399,7 +399,8 @@ void wsjtx_jt65sync_xcor(wsjtx_jt65sync_t *s,
 
 int wsjtx_jt65sync_search(wsjtx_jt65sync_t *s,
     const wsjtx_jt65sync_pattern_t *pat, int nfa, int nfb,
-    float thresh, int nrobust, wsjtx_jt65sync_cand_t *ca, int maxcand)
+    float thresh, int nrobust, int bvhf, wsjtx_jt65sync_cand_t *ca,
+    int maxcand)
 {
     float df = 12000.0f / 8192.0f;
     int ia = (int)(nfa / df + 0.5f);
@@ -409,6 +410,7 @@ int wsjtx_jt65sync_search(wsjtx_jt65sync_t *s,
     float ccfmax = 0.0f;
     float xmed;
     int ncand = 0;
+    int ipk = 0;
     int i1;
 
     if (lim <= 0)
@@ -425,11 +427,15 @@ int wsjtx_jt65sync_search(wsjtx_jt65sync_t *s,
 
         wsjtx_jt65sync_xcor(s, pat, i1, s->ccfblue, &ccf0, &lagpk0,
             &flip, 0.0f, nrobust);
-        wsjtx_jt65sync_slope(s->ccfblue, WSJTX_JT65SYNC_NLAG,
-            (float)lagpk0 - WSJTX_JT65SYNC_LAG1 + 1.0f);
+        if (!bvhf) {
+            wsjtx_jt65sync_slope(s->ccfblue, WSJTX_JT65SYNC_NLAG,
+                (float)lagpk0 - WSJTX_JT65SYNC_LAG1 + 1.0f);
+        }
         s->ccfred[i1 - 1] = s->ccfblue[lagpk0 - WSJTX_JT65SYNC_LAG1];
-        if (s->ccfred[i1 - 1] > ccfmax)
+        if (s->ccfred[i1 - 1] > ccfmax) {
             ccfmax = s->ccfred[i1 - 1];
+            ipk = i1;
+        }
     }
     xmed = wsjtx_jt65sync_pctile(s->ccfred + ia - 1, ib - ia + 1, 35);
     for (i1 = ia; i1 <= ib; i1++)
@@ -437,16 +443,26 @@ int wsjtx_jt65sync_search(wsjtx_jt65sync_t *s,
     s->ccfred[ia - 2] = s->ccfred[ia - 1];
     s->ccfred[ib] = s->ccfred[ib - 1];
     for (i1 = ia; i1 <= ib; i1++) {
-        if (s->ccfred[i1 - 1] >= thresh &&
+        int itry = 0;
+
+        if (bvhf) {
+            if (i1 == ipk && ccfmax >= thresh)
+                itry = 1;
+        } else if (s->ccfred[i1 - 1] >= thresh &&
             s->ccfred[i1 - 1] > s->ccfred[i1 - 2] &&
             s->ccfred[i1 - 1] > s->ccfred[i1]) {
+            itry = 1;
+        }
+        if (itry) {
             float ccf0, flip, xlag, dx2;
             int lagpk;
 
             wsjtx_jt65sync_xcor(s, pat, i1, s->ccfblue, &ccf0, &lagpk,
                 &flip, 0.0f, nrobust);
-            wsjtx_jt65sync_slope(s->ccfblue, WSJTX_JT65SYNC_NLAG,
-                (float)lagpk - WSJTX_JT65SYNC_LAG1 + 1.0f);
+            if (!bvhf) {
+                wsjtx_jt65sync_slope(s->ccfblue, WSJTX_JT65SYNC_NLAG,
+                    (float)lagpk - WSJTX_JT65SYNC_LAG1 + 1.0f);
+            }
             xlag = (float)lagpk;
             /* Upstream feeds the pass-one global peak as the
              * parabola center rather than this bin's peak. */
@@ -459,7 +475,11 @@ int wsjtx_jt65sync_search(wsjtx_jt65sync_t *s,
             }
             ca[ncand].freq = i1 * df;
             ca[ncand].dt = xlag * 1024.0f / 11025.0f;
-            ca[ncand].sync = s->ccfred[i1 - 1];
+            if (bvhf)
+                ca[ncand].sync = wsjtx_jt65sync_db(s->ccfred[i1 - 1]) -
+                    16.0f;
+            else
+                ca[ncand].sync = s->ccfred[i1 - 1];
             ca[ncand].flip = flip;
             ncand++;
         }
@@ -467,4 +487,120 @@ int wsjtx_jt65sync_search(wsjtx_jt65sync_t *s,
             break;
     }
     return ncand;
+}
+
+/* Lorentzian line chisqr from fchisq0. */
+static float sync_fchisq0(const float *y, int npts, const float *a)
+{
+    float chisq = 0.0f;
+    int i;
+
+    for (i = 0; i < npts; i++) {
+        float x = (float)(i + 1);
+        float z = (x - a[2]) / (0.5f * a[3]);
+        float yfit = a[0];
+
+        if (fabsf(z) < 3.0f) {
+            float d = 1.0f + z * z;
+
+            yfit = a[0] + a[1] * (1.0f / d - 0.1f);
+        }
+        {
+            float r = y[i] - yfit;
+
+            chisq += r * r;
+        }
+    }
+    return chisq;
+}
+
+void wsjtx_jt65sync_lorentzian(const float *y, int npts, float *a)
+{
+    float deltaa[4] = { 0.1f, 0.1f, 1.0f, 1.0f };
+    float base, stest, ssum, ww, t, width;
+    float ymax = -1.0e30f, chisqr = 0.0f, chisqr0 = 1.0e6f;
+    int ipk = 0, i, j, iter;
+
+    for (i = 0; i < npts; i++) {
+        if (y[i] > ymax) {
+            ymax = y[i];
+            ipk = i + 1;
+        }
+    }
+    {
+        float s1 = 0.0f, s2 = 0.0f;
+
+        for (i = 0; i < 20; i++)
+            s1 += y[i];
+        for (i = npts - 20; i < npts; i++)
+            s2 += y[i];
+        base = (s1 + s2) / 40.0f;
+    }
+    stest = ymax - 0.5f * (ymax - base);
+    ssum = y[ipk - 1];
+    for (i = 1; i <= 50; i++) {
+        if (ipk + i > npts)
+            break;
+        if (y[ipk + i - 1] < stest)
+            break;
+        ssum += y[ipk + i - 1];
+    }
+    for (i = 1; i <= 50; i++) {
+        if (ipk - i < 1)
+            break;
+        if (y[ipk - i - 1] < stest)
+            break;
+        ssum += y[ipk - i - 1];
+    }
+    ww = ssum / y[ipk - 1];
+    width = 2.0f;
+    t = ww * ww - 5.67f;
+    if (t > 0.0f)
+        width = sqrtf(t);
+    a[0] = base;
+    a[1] = ymax - base;
+    a[2] = (float)ipk;
+    a[3] = width;
+    for (iter = 0; iter < 5; iter++) {
+        for (j = 0; j < 4; j++) {
+            float chisq1 = sync_fchisq0(y, npts, a);
+            float chisq2, chisq3, fn = 0.0f, delta = deltaa[j];
+
+            a[j] += delta;
+            chisq2 = sync_fchisq0(y, npts, a);
+            while (chisq2 == chisq1) {
+                a[j] += delta;
+                chisq2 = sync_fchisq0(y, npts, a);
+            }
+            if (chisq2 > chisq1) {
+                float tmp;
+
+                delta = -delta;
+                a[j] += delta;
+                tmp = chisq1;
+                chisq1 = chisq2;
+                chisq2 = tmp;
+            }
+            for (;;) {
+                fn += 1.0f;
+                a[j] += delta;
+                chisq3 = sync_fchisq0(y, npts, a);
+                if (chisq3 < chisq2) {
+                    chisq1 = chisq2;
+                    chisq2 = chisq3;
+                } else {
+                    break;
+                }
+            }
+            delta = delta * (1.0f / (1.0f +
+                (chisq1 - chisq2) / (chisq3 - chisq2)) + 0.5f);
+            a[j] -= delta;
+            deltaa[j] = deltaa[j] * fn / 3.0f;
+        }
+        chisqr = sync_fchisq0(y, npts, a);
+        if (chisqr / chisqr0 > 0.99f)
+            break;
+        chisqr0 = chisqr;
+    }
+    a[4] = chisqr;
 }

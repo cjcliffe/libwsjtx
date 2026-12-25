@@ -110,6 +110,7 @@ static void mpass_case(const char *name, int which,
     for (i = 0; i < WSJTX_SYNTH_N; i++)
         edd[i] = (float)epcm[i];
 
+    memset(&opts, 0, sizeof(opts));
     opts.nf1 = 200;
     opts.nf2 = 4000;
     opts.minsync = 1;
@@ -122,6 +123,7 @@ static void mpass_case(const char *name, int which,
     opts.nutc = 0;
     opts.ntol = 600;
     opts.clearave = 0;
+    opts.nfqso = 1500;
     npasses = 0;
     ncbrows = 0;
     wsjtx_jt65slot_decode(slot, edd, WSJTX_SYNTH_N, &opts, record_cb,

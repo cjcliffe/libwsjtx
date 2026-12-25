@@ -67,4 +67,13 @@ void wsjtx_jt65demod_smo121(float *x, int nz);
 void wsjtx_jt65demod_specgram(wsjtx_jt65demod_t *d,
     const wsjtx_complex_f *cx, int n5, float dtbest, float *s1);
 
+/** Shorthand verdict from the baseband signal. cx needs 71424
+ *  samples; mode65 (1, 2, 4) sets the tone spacing and ntol
+ *  the search half-width in Hz. nspecial takes 2/3/4 for
+ *  RO/RRR/73, else 0. xdf takes the lower tone offset.
+ *  snrdb is left alone when xdf falls outside ntol. */
+void wsjtx_jt65demod_sh65(wsjtx_jt65demod_t *d,
+    const wsjtx_complex_f *cx, int n5, int mode65, int ntol,
+    float *xdf, int *nspecial, float *snrdb);
+
 #endif

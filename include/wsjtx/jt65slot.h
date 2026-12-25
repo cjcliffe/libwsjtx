@@ -3,9 +3,9 @@
 #define WSJTX_JT65SLOT_H
 
 /** JT65 slot decode: single-signal decode of one candidate plus
- *  the single-pass candidate loop with acceptance gates. First
- *  cut covers the unhinted HF pass; averaging, subtraction,
- *  later passes, and VHF shorthand stay out. */
+ *  the multi-pass candidate loop with averaging, subtraction,
+ *  and acceptance gates. Covers hinted fallback, single-decode
+ *  narrowing, and the VHF shorthand path. */
 
 #include <wsjtx/jt65code.h>
 #include <wsjtx/jt65decode.h>
@@ -43,10 +43,15 @@ void wsjtx_jt65slot_free(wsjtx_jt65slot_t *s);
  *  the symbol-spectra reference from the same input. nflip
  *  selects the sync pattern; pass 0 to skip. mode65 (1, 2, 4)
  *  selects the submode. ntrials and naggressive tune the
- *  soft-decision search. */
+ *  soft-decision search. width carries the VHF line width in
+ *  Hz; nonzero bvhf tries shorthand first. ntol is the
+ *  shorthand search half-width. hint enables the hinted
+ *  fallback, NULL to skip. Skipped fields keep the previous
+ *  call's values. */
 void wsjtx_jt65slot_oneshot(wsjtx_jt65slot_t *s, const float *dd, int npts,
     const float *ref, float freq, float dt, int nflip, int mode65,
-    int ntrials, int naggressive, wsjtx_jt65slot_one_t *one);
+    int ntrials, int naggressive, float width, int bvhf, int ntol,
+    const wsjtx_jt65hint_opts_t *hint, wsjtx_jt65slot_one_t *one);
 
 /** Per-pass search report. ca holds ncand candidates. Shares
  *  the decode callback context. */
@@ -59,7 +64,11 @@ typedef void (*wsjtx_jt65slot_pass_cb)(void *ctx, int ipass, int ncand,
  *  progress reporting, NULL to skip. navg enables message
  *  averaging across decode calls sharing the workspace:
  *  nutc tags the period, ntol is the frequency window, and
- *  clearave wipes the saved spectra. */
+ *  clearave wipes the saved spectra. single_decode narrows
+ *  the search to nfqso +/- ntol and stops after the first
+ *  display. bvhf enables the VHF path: line-width fit,
+ *  single-peak search, and shorthand. hint enables the
+ *  hinted fallback inside each decode. */
 typedef struct {
     int nf1;
     int nf2;
@@ -73,6 +82,10 @@ typedef struct {
     int nutc;
     int ntol;
     int clearave;
+    int nfqso;
+    int single_decode;
+    int bvhf;
+    wsjtx_jt65hint_opts_t hint;
 } wsjtx_jt65slot_opts_t;
 
 /** Run the decode over nf1..nf2 Hz. Fires the callback per
