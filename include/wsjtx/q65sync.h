@@ -87,6 +87,7 @@ void wsjtx_q65sync_indexx(const float *arr, int n, int *indx);
 int wsjtx_q65sync_iz(const wsjtx_q65sync_t *s);
 int wsjtx_q65sync_jz(const wsjtx_q65sync_t *s);
 int wsjtx_q65sync_nsps(const wsjtx_q65sync_t *s);
+int wsjtx_q65sync_mode(const wsjtx_q65sync_t *s);
 int wsjtx_q65sync_istep(const wsjtx_q65sync_t *s);
 int wsjtx_q65sync_j0(const wsjtx_q65sync_t *s);
 int wsjtx_q65sync_lag1(const wsjtx_q65sync_t *s);

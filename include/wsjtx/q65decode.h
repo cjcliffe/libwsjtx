@@ -86,6 +86,49 @@ void wsjtx_q65decode_run(wsjtx_q65decode_t *d, wsjtx_jt77code_t *c,
     char decoded[WSJTX_Q65DECODE_MSG], float *snr2, int *idec,
     int *ibw_win);
 
+/** List-sync geometry for the target and tolerance: the
+ *  target bin, the search half-width, and the correlation
+ *  half-width. Needs no workspace. */
+void wsjtx_q65decode_ccf85_geom(float df, int mode_q65, int nfqso,
+    int ntol, int *i0, int *ia, int *ia2);
+
+/** List sync over all 85 symbols for the codeword list.
+ *  codewords holds ncw entries of NDATA symbols row-major.
+ *  ipk, jpk, f0, and xdt take the winning offset, frequency,
+ *  and time; imsg_best the 1-based winning entry or -1;
+ *  better the best-to-next ratio; ccf1 the 2 * ia2 + 1
+ *  frequency slice at the winning lag, indexed + ia2. All
+ *  outputs zero on no update; upstream leaves f0, xdt, and
+ *  ccf1 untouched there. Returns 0, or -1 with outputs
+ *  zeroed on allocation failure. */
+int wsjtx_q65decode_ccf85(const wsjtx_q65sync_t *s,
+    const int *codewords, int ncw, int nfqso, int i0, int ia,
+    int ia2, int *ipk, int *jpk, float *f0, float *xdt,
+    int *imsg_best, float *better, float *ccf1);
+
+/** Single-spread list decode attempt. dat4 takes 13 six-bit
+ *  message integers and decoded 37 message chars with no
+ *  terminator; dat4 stays as passed on failure except that
+ *  decoded blanks. esnodb reports dB Es/No, 0 on failure.
+ *  plog takes the winning log-likelihood. irc takes the
+ *  winning list index, or -1 for a failed decode. */
+void wsjtx_q65decode_dec1(wsjtx_q65decode_t *d, wsjtx_jt77code_t *c,
+    const int *codewords, int ncw, float b90ts,
+    int dat4[WSJTX_Q65DECODE_DAT4],
+    char decoded[WSJTX_Q65DECODE_MSG], float *esnodb, int *irc,
+    float *plog);
+
+/** List decode over the spread loop. dat4 and decoded follow
+ *  dec1 with dat4 zeroed on entry; snr2 estimates dB SNR
+ *  and is left alone on failure. idec takes 3 on success,
+ *  -1 on failure; ibw_win takes the winning spread, or
+ *  ibwb + 1 when nothing decoded. */
+void wsjtx_q65decode_run_q3(wsjtx_q65decode_t *d, wsjtx_jt77code_t *c,
+    const int *codewords, int ncw,
+    int dat4[WSJTX_Q65DECODE_DAT4],
+    char decoded[WSJTX_Q65DECODE_MSG], float *snr2, int *idec,
+    int *ibw_win);
+
 /** SNR report for a decoded message: align all 85 symbol
  *  spectra by the codeword and measure dB SNR. */
 float wsjtx_q65decode_snr(wsjtx_q65decode_t *d,

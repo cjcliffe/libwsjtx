@@ -528,6 +528,11 @@ int wsjtx_q65sync_nsps(const wsjtx_q65sync_t *s)
     return s->nsps;
 }
 
+int wsjtx_q65sync_mode(const wsjtx_q65sync_t *s)
+{
+    return s->mode_q65;
+}
+
 int wsjtx_q65sync_istep(const wsjtx_q65sync_t *s)
 {
     return s->istep;

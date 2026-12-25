@@ -293,6 +293,215 @@ void wsjtx_q65decode_run(wsjtx_q65decode_t *d, wsjtx_jt77code_t *c,
     *ibw_win = d->ibwb + 1;
 }
 
+void wsjtx_q65decode_ccf85_geom(float df, int mode_q65, int nfqso,
+    int ntol, int *i0, int *ia, int *ia2)
+{
+    int iaw;
+
+    *i0 = (int)((float)nfqso / df + 0.5f);
+    *ia = (int)((float)ntol / df);
+    iaw = (int)(100.0f / df + 0.5f);
+    *ia2 = *ia;
+    if (10 * mode_q65 > *ia2)
+        *ia2 = 10 * mode_q65;
+    if (iaw > *ia2)
+        *ia2 = iaw;
+}
+
+int wsjtx_q65decode_ccf85(const wsjtx_q65sync_t *s,
+    const int *codewords, int ncw, int nfqso, int i0, int ia,
+    int ia2, int *ipk, int *jpk, float *f0, float *xdt,
+    int *imsg_best, float *better, float *ccf1)
+{
+    int iz = wsjtx_q65sync_iz(s);
+    int jz = wsjtx_q65sync_jz(s);
+    int j0 = wsjtx_q65sync_j0(s);
+    int lag1 = wsjtx_q65sync_lag1(s);
+    int lag2 = wsjtx_q65sync_lag2(s);
+    int mode = wsjtx_q65sync_mode(s);
+    float df = wsjtx_q65sync_df(s);
+    float dtstep = wsjtx_q65sync_dtstep(s);
+    int nlags = lag2 - lag1 + 1;
+    int nfreq = 2 * ia2 + 1;
+    int iia = (int)(200.0f / df);
+    float *ccf;
+    float *best;
+    float ccf_best = 0.0f;
+    int itone[WSJTX_Q65DECODE_NSYM];
+    int imsg, lag, k, i, ii, j, b;
+
+    *ipk = 0;
+    *jpk = 0;
+    *f0 = 0.0f;
+    *xdt = 0.0f;
+    *imsg_best = -1;
+    *better = 0.0f;
+    for (i = 0; i < nfreq; i++)
+        ccf1[i] = 0.0f;
+    if (ncw < 1)
+        return 0;
+    ccf = (float *)calloc((size_t)nlags * (size_t)nfreq,
+        sizeof(*ccf));
+    best = (float *)calloc((size_t)ncw, sizeof(*best));
+    if (ccf == NULL || best == NULL) {
+        free(ccf);
+        free(best);
+        return -1;
+    }
+    for (imsg = 0; imsg < ncw; imsg++) {
+        float ccfmax;
+        int bipk, bjpk;
+
+        i = 0;
+        k = 0;
+        for (j = 1; j <= WSJTX_Q65DECODE_NSYM; j++) {
+            if (j == isync[i]) {
+                i++;
+                itone[j - 1] = 0;
+            } else {
+                itone[j - 1] =
+                    codewords[(size_t)imsg *
+                    WSJTX_Q65DECODE_NDATA + (size_t)k] + 1;
+                k++;
+            }
+        }
+        memset(ccf, 0,
+            (size_t)nlags * (size_t)nfreq * sizeof(*ccf));
+        for (lag = lag1; lag <= lag2; lag++) {
+            for (k = 1; k <= WSJTX_Q65DECODE_NSYM; k++) {
+                j = j0 + 8 * (k - 1) + 1 + lag;
+                if (j < 1 || j > jz)
+                    continue;
+                for (i = -ia2; i <= ia2; i++) {
+                    ii = i0 + mode * itone[k - 1] + i;
+                    if (ii >= iia && ii <= iz)
+                        ccf[(size_t)(lag - lag1) *
+                            (size_t)nfreq +
+                            (size_t)(i + ia2)] +=
+                            wsjtx_q65sync_s1(s, j - 1, ii - 1);
+                }
+            }
+        }
+        ccfmax = ccf[(size_t)(ia2 - ia)];
+        bipk = -ia;
+        bjpk = lag1;
+        for (lag = lag1; lag <= lag2; lag++) {
+            for (i = -ia; i <= ia; i++) {
+                float v = ccf[(size_t)(lag - lag1) *
+                    (size_t)nfreq + (size_t)(i + ia2)];
+                if (v > ccfmax) {
+                    ccfmax = v;
+                    bipk = i;
+                    bjpk = lag;
+                }
+            }
+        }
+        if (ccfmax > ccf_best) {
+            ccf_best = ccfmax;
+            *ipk = bipk;
+            *jpk = bjpk;
+            *f0 = (float)nfqso + (float)bipk * df;
+            *xdt = (float)bjpk * dtstep;
+            *imsg_best = imsg + 1;
+            for (b = 0; b < nfreq; b++)
+                ccf1[b] = ccf[(size_t)(bjpk - lag1) *
+                    (size_t)nfreq + (size_t)b];
+        }
+        best[imsg] = ccfmax;
+    }
+    if (*imsg_best > 0) {
+        float mx;
+
+        best[*imsg_best - 1] = 0.0f;
+        mx = best[0];
+        for (i = 1; i < ncw; i++) {
+            if (best[i] > mx)
+                mx = best[i];
+        }
+        *better = ccf_best / mx;
+    }
+    free(ccf);
+    free(best);
+    return 0;
+}
+
+#define WSJTX_Q65DECODE_PLOG_MIN -242.0f
+
+void wsjtx_q65decode_dec1(wsjtx_q65decode_t *d, wsjtx_jt77code_t *c,
+    const int *codewords, int ncw, float b90ts,
+    int dat4[WSJTX_Q65DECODE_DAT4],
+    char decoded[WSJTX_Q65DECODE_MSG], float *esnodb, int *irc,
+    float *plog)
+{
+    int ydec[WSJTX_Q65DECODE_NDATA];
+    int rc, i, sum;
+
+    memset(decoded, ' ', WSJTX_Q65DECODE_MSG);
+    *esnodb = 0.0f;
+    *plog = -HUGE_VALF;
+    *irc = -1;
+    if (ncw < 1 || ncw > 256)
+        return;
+    if (wsjtx_q65decode_intrinsics(d, b90ts) < 0)
+        return;
+    rc = q65_decode_fullaplist(&d->codec, ydec, dat4, d->s3prob,
+        codewords, ncw);
+    *plog = q65_llh;
+    *irc = rc;
+    if (rc >= 0) {
+        float esnodb0 = 0.0f;
+
+        if (q65_esnodb_fastfading(&d->codec, &esnodb0, ydec,
+            d->s3) < 0) {
+            *irc = -1;
+            return;
+        }
+        *esnodb = esnodb0;
+    }
+    sum = 0;
+    for (i = 0; i < WSJTX_Q65DECODE_DAT4; i++)
+        sum += dat4[i];
+    if (sum <= 0)
+        *irc = -2;
+    if (*irc >= 0 && *plog > WSJTX_Q65DECODE_PLOG_MIN) {
+        char c77[77];
+
+        wsjtx_q65decode_c77(dat4, c77);
+        wsjtx_jt77code_unpack77(c, c77, 0, decoded);
+    } else {
+        *irc = -1;
+    }
+}
+
+void wsjtx_q65decode_run_q3(wsjtx_q65decode_t *d, wsjtx_jt77code_t *c,
+    const int *codewords, int ncw,
+    int dat4[WSJTX_Q65DECODE_DAT4],
+    char decoded[WSJTX_Q65DECODE_MSG], float *snr2, int *idec,
+    int *ibw_win)
+{
+    int ibw;
+
+    memset(dat4, 0, WSJTX_Q65DECODE_DAT4 * sizeof(*dat4));
+    *idec = -1;
+    for (ibw = d->ibwa; ibw <= d->ibwb; ibw++) {
+        float b90ts = wsjtx_q65decode_b90ts(ibw, d->nsps);
+        float esnodb = 0.0f;
+        float plog = -HUGE_VALF;
+        int irc = -2;
+
+        wsjtx_q65decode_dec1(d, c, codewords, ncw, b90ts, dat4,
+            decoded, &esnodb, &irc, &plog);
+        if (irc >= 0) {
+            *snr2 = esnodb -
+                wsjtx_jt65sync_db(2500.0f / d->baud) + 3.0f;
+            *idec = 3;
+            *ibw_win = ibw;
+            return;
+        }
+    }
+    *ibw_win = d->ibwb + 1;
+}
+
 float wsjtx_q65decode_snr(wsjtx_q65decode_t *d,
     const wsjtx_q65sync_t *s, const int dat4[WSJTX_Q65DECODE_DAT4],
     float dtdec, float f0dec)

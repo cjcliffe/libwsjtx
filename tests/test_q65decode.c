@@ -2,13 +2,16 @@
 #include <math.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <wsjtx/jt77code.h>
+#include <wsjtx/q65ap.h>
 #include <wsjtx/q65code.h>
 #include <wsjtx/q65decode.h>
 #include <wsjtx/q65sync.h>
 #include "synth.h"
 #include "q65decode_vectors.inc"
+#include "q65q3_vectors.inc"
 
 static int fails = 0;
 
@@ -33,6 +36,8 @@ static void check(const char *name, int ok)
 #define PSUM_REL 1e-5
 #define ESN_ABS 1e-4f
 #define ESN_REL 1e-5f
+#define BET_ABS 1e-6f
+#define BET_REL 1e-4f
 
 static float worst_abs;
 static float worst_rel;
@@ -81,6 +86,7 @@ static void report(const char *name, const char *what, int ok)
 static int16_t pcm[300 * 12000];
 static int tones_a[85];
 static int tones_b[85];
+static int tones_q3[85];
 static int ap0[WSJTX_Q65DECODE_DAT4];
 static float bz3[1152 * WSJTX_Q65DECODE_NDATA];
 static float bzbefore[1152 * WSJTX_Q65DECODE_NDATA];
@@ -137,6 +143,25 @@ static void render(const char *name)
     else if (strcmp(name, "v26") == 0)
         wsjtx_synth_q65(tones_a, 30, 1, 1500.0f, -26.0f, 0.0f, 0.0f,
             0, 4244u, pcm);
+    else if (strcmp(name, "q3hit") == 0)
+        wsjtx_synth_q65(tones_q3, 30, 1, 1500.0f, -10.0f, 0.0f,
+            0.0f, 0, 777u, pcm);
+    else if (strcmp(name, "q3weak") == 0)
+        wsjtx_synth_q65(tones_q3, 30, 1, 1500.0f, -24.0f, 0.0f,
+            0.0f, 0, 778u, pcm);
+    else if (strcmp(name, "q3miss") == 0)
+        wsjtx_synth_q65(tones_a, 30, 1, 1500.0f, -10.0f, 0.0f,
+            0.0f, 0, 779u, pcm);
+    else if (strcmp(name, "q3noise") == 0)
+        wsjtx_synth_noisen(780u, pcm, 30 * 12000);
+    else if (strcmp(name, "q3sil") == 0)
+        memset(pcm, 0, sizeof(int16_t) * 30 * 12000);
+    else if (strcmp(name, "q3off") == 0)
+        wsjtx_synth_q65(tones_q3, 30, 1, 1500.0f, -10.0f, 0.7f,
+            0.0f, 0, 781u, pcm);
+    else if (strcmp(name, "q360a") == 0)
+        wsjtx_synth_q65(tones_q3, 60, 1, 1500.0f, -10.0f, 0.0f,
+            0.0f, 0, 782u, pcm);
 }
 
 /* Sync, extract, and handoff pins shared by decode cases.
@@ -449,6 +474,129 @@ static void bz_case(void)
     }
 }
 
+/* List-decode battery: ccf_85 sync and q3 decode against the
+ * K1ABC/W9XYZ list. The q3 stages run at the oracle peak
+ * offsets, isolating decode from the sync argmax; exact_ccf
+ * pins the port argmax itself where the margin holds. */
+static void q3_case(wsjtx_q65sync_t *s, wsjtx_q65decode_t *d,
+    wsjtx_jt77code_t *jc, wsjtx_q65code_t *qc,
+    const q65q3_case_t *vec, int exact_ccf)
+{
+    const char *name = vec->name;
+    int mode = 1 << vec->nsubmode;
+    int nsps = 0;
+    int codewords[WSJTX_Q65AP_MAXCW][WSJTX_Q65AP_CWLEN];
+    float *ccf1;
+    int ncw, i0, ia, ia2, ipk, jpk, imsg, ok, i;
+
+    if (vec->ntrperiod == 15)
+        nsps = 1800;
+    else if (vec->ntrperiod == 30)
+        nsps = 3600;
+    else if (vec->ntrperiod == 60)
+        nsps = 7200;
+    else if (vec->ntrperiod == 120)
+        nsps = 16000;
+    else if (vec->ntrperiod == 300)
+        nsps = 41472;
+    ok = nsps != 0;
+    report(name, "nsps", ok);
+    render(name);
+    ok = wsjtx_q65sync_setup(s, vec->ntrperiod, mode, 0.0f) == 0;
+    ok &= wsjtx_q65sync_iz(s) == vec->iz;
+    ok &= wsjtx_q65sync_jz(s) == vec->jz;
+    report(name, "syncsetup", ok);
+    wsjtx_q65sync_symspec(s, pcm, 0, 0);
+    wsjtx_q65sync_search(s, 1500, 100, 200, 4000, 0, 0, 0);
+
+    wsjtx_q65decode_ccf85_geom(wsjtx_q65sync_df(s), mode, 1500,
+        100, &i0, &ia, &ia2);
+    ok = i0 == vec->i0 && ia == vec->ia && ia2 == vec->ia2;
+    report(name, "geom", ok);
+
+    ncw = wsjtx_q65ap_set_list(jc, qc, "K1ABC", "W9XYZ", "FN42",
+        codewords);
+    ok = ncw == 206;
+    report(name, "ncw", ok);
+
+    ccf1 = (float *)malloc((size_t)(2 * ia2 + 1) * sizeof(*ccf1));
+    ok = ccf1 != NULL;
+    report(name, "ccfalloc", ok);
+    if (ccf1 != NULL) {
+        float f0 = -999.0f, xdt = -999.0f, better = -999.0f;
+        int rc;
+
+        rc = wsjtx_q65decode_ccf85(s, &codewords[0][0], ncw,
+            1500, i0, ia, ia2, &ipk, &jpk, &f0, &xdt, &imsg,
+            &better, ccf1);
+        ok = rc == 0;
+        report(name, "ccfrc", ok);
+        if (exact_ccf) {
+            ok = ipk == vec->ipk && jpk == vec->jpk &&
+                imsg == vec->imsg_best;
+            report(name, "ccfpeak", ok);
+            ok = f0 == vec->f0 && xdt == vec->xdt;
+            report(name, "ccffx", ok);
+            ok = closetol(better, vec->better, BET_ABS, BET_REL);
+            report(name, "better", ok);
+            for (i = 0; i < 2 * ia2 + 1 && ok; i++) {
+                if (!closetol(ccf1[i], vec->ccf1[i], S3_ABS,
+                    S3_REL))
+                    ok = 0;
+            }
+            report(name, "ccf1", ok);
+            ok = ((better >= 1.10f || mode >= 8) && ncw > 0) ==
+                vec->q3ran;
+            report(name, "q3gate", ok);
+        } else {
+            ok = (better < 1.10f) == (vec->q3ran == 0);
+            report(name, "q3gate", ok);
+        }
+        free(ccf1);
+    }
+
+    if (vec->q3ran) {
+        int dat4[WSJTX_Q65DECODE_DAT4];
+        char decoded[WSJTX_Q65DECODE_MSG];
+        float snr2 = -999.0f;
+        int idec = -99, ibw_win = -99;
+
+        ok = wsjtx_q65decode_setup(d, vec->nsubmode, mode, nsps,
+            1, 7, 40) == 0;
+        report(name, "setup", ok);
+        wsjtx_q65decode_extract(d, s, vec->ipk, vec->jpk);
+        if (vec->idec == 3) {
+            float b90ts = wsjtx_q65decode_b90ts(vec->ibw_win,
+                nsps);
+            float esnodb = 0.0f, plog = 0.0f;
+            int irc = -99;
+
+            memset(dat4, 0, sizeof(dat4));
+            wsjtx_q65decode_dec1(d, jc, &codewords[0][0], ncw,
+                b90ts, dat4, decoded, &esnodb, &irc, &plog);
+            ok = irc == vec->d1irc;
+            ok &= closetol(esnodb, vec->d1esno, ESN_ABS,
+                ESN_REL);
+            ok &= closetol(plog, vec->plog, ESN_ABS, ESN_REL);
+            ok &= memcmp(dat4, vec->d1dat4, sizeof(dat4)) == 0;
+            ok &= memcmp(decoded, vec->d1dec,
+                WSJTX_Q65DECODE_MSG) == 0;
+            report(name, "dec1", ok);
+        }
+        wsjtx_q65decode_run_q3(d, jc, &codewords[0][0], ncw,
+            dat4, decoded, &snr2, &idec, &ibw_win);
+        ok = idec == vec->idec && ibw_win == vec->ibw_win;
+        ok &= memcmp(dat4, vec->dat4, sizeof(dat4)) == 0;
+        ok &= memcmp(decoded, vec->decoded,
+            WSJTX_Q65DECODE_MSG) == 0;
+        if (vec->idec == 3)
+            ok &= closetol(snr2, vec->snr2, ESN_ABS, ESN_REL);
+        else
+            ok &= snr2 == -999.0f;
+        report(name, "runq3", ok);
+    }
+}
+
 int main(void)
 {
     wsjtx_jt77code_t *jc = wsjtx_jt77code_alloc();
@@ -458,6 +606,7 @@ int main(void)
 
     make_tones(jc, qc, "CQ K1ABC FN42", tones_a);
     make_tones(jc, qc, "CQ W2XYZ FN42", tones_b);
+    make_tones(jc, qc, "K1ABC W9XYZ -10", tones_q3);
 
     d_case("30a", s, d, jc, 30, 0, 1, 3600, &q65decode_30a, 1,
         PROB_REL);
@@ -487,6 +636,14 @@ int main(void)
         PROB_REL);
     d_case("v26", s, d, jc, 30, 0, 1, 3600, &q65decode_v26, 1,
         PROB_REL);
+
+    q3_case(s, d, jc, qc, &q65q3_cases[0], 1);
+    q3_case(s, d, jc, qc, &q65q3_cases[1], 1);
+    q3_case(s, d, jc, qc, &q65q3_cases[2], 1);
+    q3_case(s, d, jc, qc, &q65q3_cases[3], 0);
+    q3_case(s, d, jc, qc, &q65q3_cases[4], 1);
+    q3_case(s, d, jc, qc, &q65q3_cases[5], 1);
+    q3_case(s, d, jc, qc, &q65q3_cases[6], 1);
 
     i_case("i30a_n", "30a_n", s, d, 30, 0, 1, 3600,
         &q65decode_30a_n, &q65decode_sw_30a_n);
