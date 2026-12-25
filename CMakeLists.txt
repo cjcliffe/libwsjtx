@@ -27,8 +27,9 @@ add_library(rscode STATIC
 target_include_directories(rscode PUBLIC external/rscode)
 target_compile_definitions(rscode PRIVATE BIGSYM)
 if(MSVC)
-    # Vendored code builds at default warning level; silence its known conversion warning.
+    # Vendored code builds at default warning level; silence its known warnings.
     target_compile_options(kissfft PRIVATE /wd4267)
+    target_compile_options(rscode PRIVATE /wd4005 /wd4018)
 endif()
 
 add_library(qra STATIC
@@ -41,6 +42,7 @@ add_library(qra STATIC
 target_include_directories(qra PUBLIC external/qra)
 if(MSVC)
     target_compile_options(qra PRIVATE /FI${CMAKE_CURRENT_SOURCE_DIR}/external/qra/namespace.h)
+    target_compile_options(qra PRIVATE /wd4244 /wd4305)
 else()
     target_compile_options(qra PRIVATE -include ${CMAKE_CURRENT_SOURCE_DIR}/external/qra/namespace.h)
 endif()
