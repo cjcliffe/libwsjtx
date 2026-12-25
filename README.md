@@ -18,9 +18,9 @@ non-desktop targets.
 Submodes A, B, and C decode end to end: message layer,
 sync search, AFC and demodulation, message decode, slot
 orchestration, subtraction, search passes, message
-averaging, hinted passes, single-decode narrowing, and VHF
-shorthand (`jt65code`, `jt65sync`, `jt65demod`,
-`jt65decode`, `jt65slot`, `jt65sub`). Try
+averaging, hinted passes, single-decode narrowing, VHF
+shorthand, and a-priori passes (`jt65code`, `jt65sync`,
+`jt65demod`, `jt65decode`, `jt65slot`, `jt65sub`). Try
 `tools/jt65decode <file.wav>` on a JT65 recording.
 
 ### Q65
