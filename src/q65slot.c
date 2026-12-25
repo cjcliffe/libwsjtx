@@ -686,6 +686,8 @@ int wsjtx_q65slot_decode(wsjtx_q65slot_t *s, const int16_t *iwave,
     s->navg0 = 1000 * wsjtx_q65sync_navg(s->sync, 0) +
         wsjtx_q65sync_navg(s->sync, 1);
     s->iseq_last = iseq;
+    if (opts->single_decode)
+        return 0;
     if (slot_candidates(s, iwave, npts, opts, baud, mode,
         apsym0, npassloop, nused, iavg, iseq, dat4, decodes,
         f0decodes, &ndecodes, &snr2, cb, cand_cb, ctx) != 0)

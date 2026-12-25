@@ -640,6 +640,7 @@ static void s_case(const char *name, const char *signame,
     opts.hisgrid = v->hisgrid;
     opts.qsoprogress = v->qsoprogress;
     opts.lapcqonly = v->lapcqonly;
+    opts.single_decode = v->single_decode;
     memset(&g, 0, sizeof(g));
     render(signame);
     ok = s != NULL && wsjtx_q65slot_decode(s, pcm,
@@ -1190,6 +1191,7 @@ int main(void)
     s_case("sap_cq", "ap_cq24", &q65slot_sap_cq);
     s_case("sap_cqonly", "ap_save22", &q65slot_sap_cqonly);
     s_case("sap_signoff", "ap_save22", &q65slot_sap_signoff);
+    s_case("sdual_s1", "dual", &q65slot_sdual_s1);
 
     w_case("w30a_n", "30a_n", &q65slot_w30a_n);
     w_case("w30b", "30b", &q65slot_w30b);

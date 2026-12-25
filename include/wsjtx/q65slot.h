@@ -12,9 +12,9 @@
  *  list branch and the QSO-progress AP passes, the
  *  refinement fallback, the averaged decodes with the
  *  candidate re-run, and the candidate loop with the
- *  frequency and dupe gates. Contest handling, the drift
- *  retry stage, and single-decode mode stay out, as do
- *  history and file output. */
+ *  frequency and dupe gates. Single-decode mode stops
+ *  after the top decode. Contest handling and the drift
+ *  retry stage stay out, as do history and file output. */
 
 /** Largest input span in samples, 300 s at 12 kHz. */
 #define WSJTX_Q65SLOT_NMAX 3600000
@@ -68,7 +68,8 @@ typedef void (*wsjtx_q65slot_cand_cb)(void *ctx,
  *  hiscall, and hisgrid feed the AP list and masks, NULL
  *  for blank. qsoprogress takes 0-5 for the QSO state;
  *  nonzero lapcqonly forces the CQ type and a single AP
- *  pass. clearave wipes the running averages. */
+ *  pass. clearave wipes the running averages. nonzero
+ *  single_decode skips the candidate loop. */
 typedef struct {
     int ntrperiod;
     int nsubmode;
@@ -86,6 +87,7 @@ typedef struct {
     const char *hisgrid;
     int qsoprogress;
     int lapcqonly;
+    int single_decode;
 } wsjtx_q65slot_opts_t;
 
 /** Slot workspace. Holds the stage workspaces, the

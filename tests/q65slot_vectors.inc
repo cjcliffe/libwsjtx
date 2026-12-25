@@ -39,7 +39,7 @@ typedef struct {
     const q65slot_row_t *rows;
     int ndupe, navg0;
     const char *mycall, *hiscall, *hisgrid;
-    int qsoprogress, lapcqonly;
+    int qsoprogress, lapcqonly, single_decode;
 } q65slot_case_t;
 typedef struct {
     int nperiods;
@@ -89,7 +89,7 @@ static const q65slot_case_t q65slot_s30a = {
     16, q65slot_s30a_candrows,
     1, q65slot_s30a_rows,
     0, 1000,
-    "K1ABC", "W9XYZ", "FN42", 0, 0,
+    "K1ABC", "W9XYZ", "FN42", 0, 0, 0,
 };
 static const q65slot_candrow_t
     q65slot_s30a_n_candrows[15] = {
@@ -134,7 +134,7 @@ static const q65slot_case_t q65slot_s30a_n = {
     15, q65slot_s30a_n_candrows,
     1, q65slot_s30a_n_rows,
     0, 1000,
-    "K1ABC", "W9XYZ", "FN42", 0, 0,
+    "K1ABC", "W9XYZ", "FN42", 0, 0, 0,
 };
 static const q65slot_candrow_t
     q65slot_sweak_candrows[1] = {
@@ -165,7 +165,7 @@ static const q65slot_case_t q65slot_sweak = {
     1, q65slot_sweak_candrows,
     1, q65slot_sweak_rows,
     0, 1000,
-    "K1ABC", "W9XYZ", "FN42", 0, 0,
+    "K1ABC", "W9XYZ", "FN42", 0, 0, 0,
 };
 static const q65slot_candrow_t
     q65slot_sdual_candrows[15] = {
@@ -334,7 +334,7 @@ static const q65slot_case_t q65slot_sdual = {
     15, q65slot_sdual_candrows,
     2, q65slot_sdual_rows,
     0, 1000,
-    "K1ABC", "W9XYZ", "FN42", 0, 0,
+    "K1ABC", "W9XYZ", "FN42", 0, 0, 0,
 };
 static const q65slot_candrow_t
     q65slot_sdual2_candrows[18] = {
@@ -505,7 +505,7 @@ static const q65slot_case_t q65slot_sdual2 = {
     18, q65slot_sdual2_candrows,
     1, q65slot_sdual2_rows,
     1, 1000,
-    "K1ABC", "W9XYZ", "FN42", 0, 0,
+    "K1ABC", "W9XYZ", "FN42", 0, 0, 0,
 };
 static const q65slot_candrow_t
     q65slot_sdual3_candrows[16] = {
@@ -674,7 +674,7 @@ static const q65slot_case_t q65slot_sdual3 = {
     16, q65slot_sdual3_candrows,
     1, q65slot_sdual3_rows,
     0, 1000,
-    "K1ABC", "W9XYZ", "FN42", 0, 0,
+    "K1ABC", "W9XYZ", "FN42", 0, 0, 0,
 };
 static const q65slot_candrow_t
     q65slot_s30b_candrows[10] = {
@@ -714,7 +714,7 @@ static const q65slot_case_t q65slot_s30b = {
     10, q65slot_s30b_candrows,
     1, q65slot_s30b_rows,
     0, 1000,
-    "K1ABC", "W9XYZ", "FN42", 0, 0,
+    "K1ABC", "W9XYZ", "FN42", 0, 0, 0,
 };
 static const q65slot_candrow_t
     q65slot_s30c_candrows[7] = {
@@ -751,7 +751,7 @@ static const q65slot_case_t q65slot_s30c = {
     7, q65slot_s30c_candrows,
     1, q65slot_s30c_rows,
     0, 1000,
-    "K1ABC", "W9XYZ", "FN42", 0, 0,
+    "K1ABC", "W9XYZ", "FN42", 0, 0, 0,
 };
 static const q65slot_candrow_t
     q65slot_s30d_candrows[1] = {
@@ -782,7 +782,7 @@ static const q65slot_case_t q65slot_s30d = {
     1, q65slot_s30d_candrows,
     1, q65slot_s30d_rows,
     0, 1000,
-    "K1ABC", "W9XYZ", "FN42", 0, 0,
+    "K1ABC", "W9XYZ", "FN42", 0, 0, 0,
 };
 static const q65slot_candrow_t
     q65slot_s60a_candrows[16] = {
@@ -828,7 +828,7 @@ static const q65slot_case_t q65slot_s60a = {
     16, q65slot_s60a_candrows,
     1, q65slot_s60a_rows,
     0, 1000,
-    "K1ABC", "W9XYZ", "FN42", 0, 0,
+    "K1ABC", "W9XYZ", "FN42", 0, 0, 0,
 };
 static const q65slot_candrow_t
     q65slot_s15a_candrows[16] = {
@@ -874,7 +874,7 @@ static const q65slot_case_t q65slot_s15a = {
     16, q65slot_s15a_candrows,
     1, q65slot_s15a_rows,
     0, 1000,
-    "K1ABC", "W9XYZ", "FN42", 0, 0,
+    "K1ABC", "W9XYZ", "FN42", 0, 0, 0,
 };
 static const q65slot_candrow_t
     q65slot_s30a_h_candrows[13] = {
@@ -917,7 +917,7 @@ static const q65slot_case_t q65slot_s30a_h = {
     13, q65slot_s30a_h_candrows,
     1, q65slot_s30a_h_rows,
     0, 1000,
-    "K1ABC", "W9XYZ", "FN42", 0, 0,
+    "K1ABC", "W9XYZ", "FN42", 0, 0, 0,
 };
 static const double q65slot_snoise_c00sumr[64] = {
     0.0029173716684454121, -0.22369283372972859, -0.064545195527898613, 0.010534150038438383,
@@ -1063,7 +1063,7 @@ static const q65slot_case_t q65slot_snoise = {
     0, 0,
     0, 0,
     0, 1000,
-    "K1ABC", "W9XYZ", "FN42", 0, 0,
+    "K1ABC", "W9XYZ", "FN42", 0, 0, 0,
 };
 static const q65slot_candrow_t
     q65slot_stone_candrows[15] = {
@@ -1227,7 +1227,7 @@ static const q65slot_case_t q65slot_stone = {
     15, q65slot_stone_candrows,
     0, 0,
     0, 1000,
-    "K1ABC", "W9XYZ", "FN42", 0, 0,
+    "K1ABC", "W9XYZ", "FN42", 0, 0, 0,
 };
 static const q65slot_candrow_t
     q65slot_sv24_candrows[2] = {
@@ -1382,7 +1382,7 @@ static const q65slot_case_t q65slot_sv24 = {
     2, q65slot_sv24_candrows,
     1, q65slot_sv24_rows,
     0, 1000,
-    "K1ABC", "W9XYZ", "FN42", 0, 0,
+    "K1ABC", "W9XYZ", "FN42", 0, 0, 0,
 };
 static const q65slot_candrow_t
     q65slot_sv26_candrows[1] = {
@@ -1532,7 +1532,7 @@ static const q65slot_case_t q65slot_sv26 = {
     1, q65slot_sv26_candrows,
     0, 0,
     0, 1000,
-    "K1ABC", "W9XYZ", "FN42", 0, 0,
+    "K1ABC", "W9XYZ", "FN42", 0, 0, 0,
 };
 static const q65slot_candrow_t
     q65slot_seme1_candrows[15] = {
@@ -1577,7 +1577,7 @@ static const q65slot_case_t q65slot_seme1 = {
     15, q65slot_seme1_candrows,
     1, q65slot_seme1_rows,
     0, 1000,
-    "K1ABC", "W9XYZ", "FN42", 0, 0,
+    "K1ABC", "W9XYZ", "FN42", 0, 0, 0,
 };
 static const q65slot_candrow_t
     q65slot_s30a_n_eme1_candrows[16] = {
@@ -1623,7 +1623,7 @@ static const q65slot_case_t q65slot_s30a_n_eme1 = {
     16, q65slot_s30a_n_eme1_candrows,
     1, q65slot_s30a_n_eme1_rows,
     0, 1000,
-    "K1ABC", "W9XYZ", "FN42", 0, 0,
+    "K1ABC", "W9XYZ", "FN42", 0, 0, 0,
 };
 static const q65slot_candrow_t
     q65slot_s30a_n_d2_candrows[1] = {
@@ -1654,7 +1654,7 @@ static const q65slot_case_t q65slot_s30a_n_d2 = {
     1, q65slot_s30a_n_d2_candrows,
     1, q65slot_s30a_n_d2_rows,
     0, 1000,
-    "K1ABC", "W9XYZ", "FN42", 0, 0,
+    "K1ABC", "W9XYZ", "FN42", 0, 0, 0,
 };
 static const q65slot_candrow_t
     q65slot_sap_q3_candrows[15] = {
@@ -1699,7 +1699,7 @@ static const q65slot_case_t q65slot_sap_q3 = {
     15, q65slot_sap_q3_candrows,
     1, q65slot_sap_q3_rows,
     0, 1000,
-    "K1ABC", "W9XYZ", "FN42", 0, 0,
+    "K1ABC", "W9XYZ", "FN42", 0, 0, 0,
 };
 static const q65slot_candrow_t
     q65slot_sap_weak_candrows[1] = {
@@ -1730,7 +1730,7 @@ static const q65slot_case_t q65slot_sap_weak = {
     1, q65slot_sap_weak_candrows,
     1, q65slot_sap_weak_rows,
     0, 1000,
-    "K1ABC", "W9XYZ", "FN42", 0, 0,
+    "K1ABC", "W9XYZ", "FN42", 0, 0, 0,
 };
 static const q65slot_row_t
     q65slot_sap_v26_rows[1] = {
@@ -1757,7 +1757,7 @@ static const q65slot_case_t q65slot_sap_v26 = {
     0, 0,
     1, q65slot_sap_v26_rows,
     0, 1000,
-    "K1ABC", "W9XYZ", "FN42", 0, 0,
+    "K1ABC", "W9XYZ", "FN42", 0, 0, 0,
 };
 static const q65slot_candrow_t
     q65slot_sap_blank_candrows[15] = {
@@ -1802,7 +1802,7 @@ static const q65slot_case_t q65slot_sap_blank = {
     15, q65slot_sap_blank_candrows,
     1, q65slot_sap_blank_rows,
     0, 1000,
-    "", "", "", 0, 0,
+    "", "", "", 0, 0, 0,
 };
 static const q65slot_candrow_t
     q65slot_sap_apsave_candrows[14] = {
@@ -1970,7 +1970,7 @@ static const q65slot_case_t q65slot_sap_apsave = {
     14, q65slot_sap_apsave_candrows,
     2, q65slot_sap_apsave_rows,
     0, 1000,
-    "K1ABC", "W9XYZ", "FN42", 0, 0,
+    "K1ABC", "W9XYZ", "FN42", 0, 0, 0,
 };
 static const q65slot_candrow_t
     q65slot_sap_cq_candrows[1] = {
@@ -2001,7 +2001,7 @@ static const q65slot_case_t q65slot_sap_cq = {
     1, q65slot_sap_cq_candrows,
     1, q65slot_sap_cq_rows,
     0, 1000,
-    "K1ABC", "W9XYZ", "FN42", 0, 0,
+    "K1ABC", "W9XYZ", "FN42", 0, 0, 0,
 };
 static const q65slot_candrow_t
     q65slot_sap_cqonly_candrows[14] = {
@@ -2168,7 +2168,7 @@ static const q65slot_case_t q65slot_sap_cqonly = {
     14, q65slot_sap_cqonly_candrows,
     1, q65slot_sap_cqonly_rows,
     0, 1000,
-    "K1ABC", "W9XYZ", "FN42", 0, 1,
+    "K1ABC", "W9XYZ", "FN42", 0, 1, 0,
 };
 static const q65slot_candrow_t
     q65slot_sap_signoff_candrows[14] = {
@@ -2336,7 +2336,34 @@ static const q65slot_case_t q65slot_sap_signoff = {
     14, q65slot_sap_signoff_candrows,
     2, q65slot_sap_signoff_rows,
     0, 1000,
-    "K1ABC", "W9XYZ", "FN42", 5, 0,
+    "K1ABC", "W9XYZ", "FN42", 5, 0, 0,
+};
+static const q65slot_row_t
+    q65slot_sdual_s1_rows[1] = {
+    {0, -13, 0, 1, 30, 1818.2312f, 0.0375000015f, 1500.0f, -13.4078217f, { 67, 81, 32, 75, 49, 65, 66, 67, 32, 70, 78, 52, 50, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32 }},
+};
+static const q65slot_case_t q65slot_sdual_s1 = {
+    30, 0, 1500, 100, 200, 4000, 1, 0, 0,
+    0.0f, 1, 1,
+    3600, 360000, 1, 7, 40, 0,
+    3.333333254f,
+    0, 1500.0f, 0.0375000015f, 1818.2312f,
+    0, 0, 0, 0, 0, 0, 0, 0,
+    0.0f, 0.0f, 0.0f, { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 },
+    0, 0, 0, 0, 0, 0, 0, 0, 0,
+    { 0.0f, 0.0f, 0.0f, 0.0f },
+    15, { 145.173599f, 0.0375000015f, 1500.0f, 12.2775021f, -0.862500012f, 1520.0f, 8.57265186f, -0.5625f, 1566.66663f,
+    10.7843962f, 0.637500048f, 1586.66663f, 11.9036245f, 0.262500018f, 1596.66663f, 12.872283f, 0.93750006f, 1616.66663f,
+    11.2595396f, 0.637500048f, 1630.0f, 8.32019424f, 0.337500006f, 1636.66663f, 8.25071621f, -0.337500006f, 1653.33325f,
+    8.03222847f, -0.262500018f, 1666.66663f, 10.0923071f, -0.5625f, 1673.33325f, 11.1014233f, -0.337500006f, 1703.33325f,
+    90.5619888f, 0.0375000015f, 2300.0f, 12.585207f, 0.862500012f, 2363.33325f, 8.1242218f, -0.337500006f, 2456.6665f,
+    0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f,
+    0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f
+    },
+    0, 0,
+    1, q65slot_sdual_s1_rows,
+    0, 1000,
+    "K1ABC", "W9XYZ", "FN42", 0, 0, 1,
 };
 typedef struct {
     int ndf, ndt, n;
@@ -6528,7 +6555,7 @@ static const q65slot_case_t q65slot_avg_q3n_p1 = {
     0, 0,
     0, 0,
     0, 1000,
-    "K1ABC", "W9XYZ", "FN42", 0, 0,
+    "K1ABC", "W9XYZ", "FN42", 0, 0, 0,
 };
 static const q65slot_candrow_t
     q65slot_avg_q3n_p2_candrows[1] = {
@@ -6559,7 +6586,7 @@ static const q65slot_case_t q65slot_avg_q3n_p2 = {
     1, q65slot_avg_q3n_p2_candrows,
     1, q65slot_avg_q3n_p2_rows,
     1, 2000,
-    "K1ABC", "W9XYZ", "FN42", 0, 0,
+    "K1ABC", "W9XYZ", "FN42", 0, 0, 0,
 };
 static const q65slot_candrow_t
     q65slot_avg_q3n_p3_candrows[1] = {
@@ -6590,7 +6617,7 @@ static const q65slot_case_t q65slot_avg_q3n_p3 = {
     1, q65slot_avg_q3n_p3_candrows,
     1, q65slot_avg_q3n_p3_rows,
     0, 3000,
-    "K1ABC", "W9XYZ", "FN42", 0, 0,
+    "K1ABC", "W9XYZ", "FN42", 0, 0, 0,
 };
 static const q65slot_avg_t q65slot_avg_q3n = {
     3, { &q65slot_avg_q3n_p1, &q65slot_avg_q3n_p2, &q65slot_avg_q3n_p3, 0, 0, 0, 0, 0 },
@@ -6616,7 +6643,7 @@ static const q65slot_case_t q65slot_avg_q012n_p1 = {
     0, 0,
     0, 0,
     0, 1000,
-    "K1ABC", "W9XYZ", "FN42", 0, 0,
+    "K1ABC", "W9XYZ", "FN42", 0, 0, 0,
 };
 static const q65slot_candrow_t
     q65slot_avg_q012n_p2_candrows[1] = {
@@ -6643,7 +6670,7 @@ static const q65slot_case_t q65slot_avg_q012n_p2 = {
     1, q65slot_avg_q012n_p2_candrows,
     0, 0,
     0, 2000,
-    "K1ABC", "W9XYZ", "FN42", 0, 0,
+    "K1ABC", "W9XYZ", "FN42", 0, 0, 0,
 };
 static const q65slot_candrow_t
     q65slot_avg_q012n_p3_candrows[2] = {
@@ -6675,7 +6702,7 @@ static const q65slot_case_t q65slot_avg_q012n_p3 = {
     2, q65slot_avg_q012n_p3_candrows,
     1, q65slot_avg_q012n_p3_rows,
     0, 3000,
-    "K1ABC", "W9XYZ", "FN42", 0, 0,
+    "K1ABC", "W9XYZ", "FN42", 0, 0, 0,
 };
 static const q65slot_avg_t q65slot_avg_q012n = {
     3, { &q65slot_avg_q012n_p1, &q65slot_avg_q012n_p2, &q65slot_avg_q012n_p3, 0, 0, 0, 0, 0 },
@@ -6724,7 +6751,7 @@ static const q65slot_case_t q65slot_avg_bottom_p1 = {
     15, q65slot_avg_bottom_p1_candrows,
     2, q65slot_avg_bottom_p1_rows,
     0, 1000,
-    "K1ABC", "W9XYZ", "FN42", 0, 0,
+    "K1ABC", "W9XYZ", "FN42", 0, 0, 0,
 };
 static const q65slot_candrow_t
     q65slot_avg_bottom_p2_candrows[30] = {
@@ -6785,7 +6812,7 @@ static const q65slot_case_t q65slot_avg_bottom_p2 = {
     30, q65slot_avg_bottom_p2_candrows,
     2, q65slot_avg_bottom_p2_rows,
     1, 2000,
-    "K1ABC", "W9XYZ", "FN42", 0, 0,
+    "K1ABC", "W9XYZ", "FN42", 0, 0, 0,
 };
 static const q65slot_candrow_t
     q65slot_avg_bottom_p3_candrows[30] = {
@@ -6846,7 +6873,7 @@ static const q65slot_case_t q65slot_avg_bottom_p3 = {
     30, q65slot_avg_bottom_p3_candrows,
     2, q65slot_avg_bottom_p3_rows,
     1, 3000,
-    "K1ABC", "W9XYZ", "FN42", 0, 0,
+    "K1ABC", "W9XYZ", "FN42", 0, 0, 0,
 };
 static const q65slot_avg_t q65slot_avg_bottom = {
     3, { &q65slot_avg_bottom_p1, &q65slot_avg_bottom_p2, &q65slot_avg_bottom_p3, 0, 0, 0, 0, 0 },
@@ -6894,7 +6921,7 @@ static const q65slot_case_t q65slot_avg_clr_p1 = {
     15, q65slot_avg_clr_p1_candrows,
     1, q65slot_avg_clr_p1_rows,
     0, 0,
-    "K1ABC", "W9XYZ", "FN42", 0, 0,
+    "K1ABC", "W9XYZ", "FN42", 0, 0, 0,
 };
 static const q65slot_candrow_t
     q65slot_avg_clr_p2_candrows[15] = {
@@ -6939,7 +6966,7 @@ static const q65slot_case_t q65slot_avg_clr_p2 = {
     15, q65slot_avg_clr_p2_candrows,
     1, q65slot_avg_clr_p2_rows,
     0, 0,
-    "K1ABC", "W9XYZ", "FN42", 0, 0,
+    "K1ABC", "W9XYZ", "FN42", 0, 0, 0,
 };
 static const q65slot_candrow_t
     q65slot_avg_clr_p3_candrows[15] = {
@@ -6984,7 +7011,7 @@ static const q65slot_case_t q65slot_avg_clr_p3 = {
     15, q65slot_avg_clr_p3_candrows,
     1, q65slot_avg_clr_p3_rows,
     0, 0,
-    "K1ABC", "W9XYZ", "FN42", 0, 0,
+    "K1ABC", "W9XYZ", "FN42", 0, 0, 0,
 };
 static const q65slot_avg_t q65slot_avg_clr = {
     3, { &q65slot_avg_clr_p1, &q65slot_avg_clr_p2, &q65slot_avg_clr_p3, 0, 0, 0, 0, 0 },
@@ -7010,7 +7037,7 @@ static const q65slot_case_t q65slot_avg_mix_p1 = {
     0, 0,
     0, 0,
     0, 1000,
-    "K1ABC", "W9XYZ", "FN42", 0, 0,
+    "K1ABC", "W9XYZ", "FN42", 0, 0, 0,
 };
 static const q65slot_candrow_t
     q65slot_avg_mix_p2_candrows[1] = {
@@ -7041,7 +7068,7 @@ static const q65slot_case_t q65slot_avg_mix_p2 = {
     1, q65slot_avg_mix_p2_candrows,
     1, q65slot_avg_mix_p2_rows,
     1, 2000,
-    "K1ABC", "W9XYZ", "FN42", 0, 0,
+    "K1ABC", "W9XYZ", "FN42", 0, 0, 0,
 };
 static const q65slot_candrow_t
     q65slot_avg_mix_p3_candrows[1] = {
@@ -7072,7 +7099,7 @@ static const q65slot_case_t q65slot_avg_mix_p3 = {
     1, q65slot_avg_mix_p3_candrows,
     1, q65slot_avg_mix_p3_rows,
     0, 3000,
-    "K1ABC", "W9XYZ", "FN42", 0, 0,
+    "K1ABC", "W9XYZ", "FN42", 0, 0, 0,
 };
 static const q65slot_avg_t q65slot_avg_mix = {
     3, { &q65slot_avg_mix_p1, &q65slot_avg_mix_p2, &q65slot_avg_mix_p3, 0, 0, 0, 0, 0 },

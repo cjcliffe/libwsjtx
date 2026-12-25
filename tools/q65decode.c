@@ -184,6 +184,7 @@ int main(int argc, char **argv)
     {
         wsjtx_q65slot_opts_t opts;
 
+        memset(&opts, 0, sizeof(opts));
         opts.ntrperiod = period;
         opts.nsubmode = submode;
         opts.nfqso = fqso;
