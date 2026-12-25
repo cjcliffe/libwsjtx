@@ -195,7 +195,7 @@ static void front(const char *name, wsjtx_q65sync_t *s,
     ok = wsjtx_q65decode_setup(d, nsubmode, mode, nsps, ibwa, ibwb,
         40) == 0;
     report(name, "setup", ok);
-    wsjtx_q65decode_extract(d, s, ipk, jpk);
+    wsjtx_q65decode_extract(d, s, ipk, jpk, 0, 0);
 }
 
 /* Tone floor divisions amplify epsilon a thousandfold, so
@@ -331,7 +331,7 @@ static void d_case(const char *name, wsjtx_q65sync_t *s,
         for (i = 0; i < WSJTX_Q65DECODE_DAT4; i++)
             dat4[i] = vec->dat4[i];
         ok = closetol(wsjtx_q65decode_snr(d, s, dat4, vec->xdta,
-            vec->f0a), vec->snr_q65, ESN_ABS, ESN_REL);
+            vec->f0a, 0, 0), vec->snr_q65, ESN_ABS, ESN_REL);
         report(name, "snrq", ok);
     }
 }
@@ -527,8 +527,8 @@ static void q3_case(wsjtx_q65sync_t *s, wsjtx_q65decode_t *d,
         int rc;
 
         rc = wsjtx_q65decode_ccf85(s, &codewords[0][0], ncw,
-            1500, i0, ia, ia2, &ipk, &jpk, &f0, &xdt, &imsg,
-            &better, ccf1);
+            1500, i0, ia, ia2, 0, 0, &ipk, &jpk, &f0, &xdt,
+            &imsg, &better, ccf1);
         ok = rc == 0;
         report(name, "ccfrc", ok);
         if (exact_ccf) {
@@ -564,7 +564,7 @@ static void q3_case(wsjtx_q65sync_t *s, wsjtx_q65decode_t *d,
         ok = wsjtx_q65decode_setup(d, vec->nsubmode, mode, nsps,
             1, 7, 40) == 0;
         report(name, "setup", ok);
-        wsjtx_q65decode_extract(d, s, vec->ipk, vec->jpk);
+        wsjtx_q65decode_extract(d, s, vec->ipk, vec->jpk, 0, 0);
         if (vec->idec == 3) {
             float b90ts = wsjtx_q65decode_b90ts(vec->ibw_win,
                 nsps);

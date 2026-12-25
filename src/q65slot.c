@@ -245,12 +245,87 @@ static void slot_ap_passes(wsjtx_q65slot_t *s, int npts2,
     }
 }
 
+/* List sync and decode for one spectra plane. f0 and
+ * xdt take the list winners on a hit. Returns 0, or -1
+ * on allocation failure. */
+static int slot_q3(wsjtx_q65slot_t *s, int ncw, int mode,
+    int nfqso, int ntol, int iavg, int iseq,
+    int dat4[WSJTX_Q65DECODE_DAT4],
+    char decoded[WSJTX_Q65DECODE_MSG], float *snr2, int *idec,
+    int *ibw_win, float *f0, float *xdt)
+{
+    int q3ipk, q3jpk, imsg_best, i0, ia, ia2;
+    float q3f0, q3xdt, better;
+    float *ccf1;
+
+    *idec = -1;
+    if (ncw <= 0)
+        return 0;
+    wsjtx_q65decode_ccf85_geom(wsjtx_q65sync_df(s->sync), mode,
+        nfqso, ntol, &i0, &ia, &ia2);
+    ccf1 = (float *)malloc((size_t)(2 * ia2 + 1) *
+        sizeof(*ccf1));
+    if (ccf1 == NULL)
+        return -1;
+    if (wsjtx_q65decode_ccf85(s->sync, &s->codewords[0][0],
+        ncw, nfqso, i0, ia, ia2, iavg, iseq, &q3ipk, &q3jpk,
+        &q3f0, &q3xdt, &imsg_best, &better, ccf1) != 0) {
+        free(ccf1);
+        return -1;
+    }
+    free(ccf1);
+    if (better >= 1.10f || mode >= 8) {
+        wsjtx_q65decode_extract(s->dec, s->sync, q3ipk, q3jpk,
+            iavg, iseq);
+        wsjtx_q65decode_run_q3(s->dec, s->jc,
+            &s->codewords[0][0], ncw, dat4, decoded, snr2,
+            idec, ibw_win);
+        if (*idec == 3) {
+            *f0 = q3f0;
+            *xdt = q3xdt;
+        }
+    }
+    return 0;
+}
+
+/* Pinned-progress AP loop over the workspace grid. */
+static void slot_q012(wsjtx_q65slot_t *s,
+    const int apsym0[WSJTX_Q65AP_NAPSYM], int npass012,
+    int dat4[WSJTX_Q65DECODE_DAT4],
+    char decoded[WSJTX_Q65DECODE_MSG], float *snr2, int *idec,
+    int *ibw_win)
+{
+    int apmask[WSJTX_Q65DECODE_DAT4];
+    int apsymbols[WSJTX_Q65DECODE_DAT4];
+    int ipass, iaptype;
+
+    *idec = -1;
+    for (ipass = 0; ipass <= npass012; ipass++) {
+        const int *mp = ap0, *sp = ap0;
+
+        iaptype = 0;
+        if (ipass >= 1) {
+            iaptype = wsjtx_q65ap_masks(0, ipass, 0, apsym0,
+                apmask, apsymbols);
+            mp = apmask;
+            sp = apsymbols;
+        }
+        wsjtx_q65decode_run(s->dec, s->jc, mp, sp, iaptype,
+            dat4, decoded, snr2, idec, ibw_win);
+        if (*idec >= 0)
+            break;
+    }
+}
+
 /* Unpack, dupe gate, SNR report, and callback row for one
  * decode. Returns nonzero on accept. The report feeds the
- * running SNR, carried by later failed refinements. */
+ * running SNR, carried by later failed refinements. The
+ * SNR reads the last decode plane; AutoClrAvg wipes the
+ * running average on an in-tolerance accept. */
 static int slot_accept(wsjtx_q65slot_t *s,
     const int dat4[WSJTX_Q65DECODE_DAT4], float dtdec,
-    float f0dec, float snr1a, int nutc, int idec, int ntrperiod,
+    float f0dec, float snr1a, int nutc, int idec, int nused,
+    int iavg, int iseq, const wsjtx_q65slot_opts_t *opts,
     char decodes[][WSJTX_Q65DECODE_MSG], float *f0decodes,
     int *ndecodes, float *snr2, wsjtx_q65slot_cb cb, void *ctx)
 {
@@ -272,11 +347,151 @@ static int slot_accept(wsjtx_q65slot_t *s,
         WSJTX_Q65DECODE_MSG);
     f0decodes[*ndecodes - 1] = f0dec;
     *snr2 = wsjtx_q65decode_snr(s->dec, s->sync, dat4, dtdec,
-        f0dec);
+        f0dec, iavg, iseq);
     nsnr = (int)roundf(*snr2);
     cb(ctx, nutc, snr1a, nsnr, dtdec, f0dec, *snr2, decoded,
-        idec, 1, ntrperiod);
+        idec, nused, opts->ntrperiod);
+    if ((opts->ndepth & 128) != 0 &&
+        (int)fabsf(f0dec - (float)opts->nfqso) <= opts->ntol)
+        wsjtx_q65sync_clravg(s->sync, iseq);
     return 1;
+}
+
+/* Averaged decodes over the iseq plane: list decode, then
+ * the pinned AP loop when the list misses. Refreshes the
+ * accept estimates from each average search, marking the
+ * last decode tried. Returns 0, or -1 on allocation
+ * failure. */
+static int slot_averages(wsjtx_q65slot_t *s,
+    const wsjtx_q65slot_opts_t *opts, int iseq, int mode,
+    int ncw, const int apsym0[WSJTX_Q65AP_NAPSYM],
+    int npass012, int dat4[WSJTX_Q65DECODE_DAT4],
+    char decoded[WSJTX_Q65DECODE_MSG], float *snr2, int *idec,
+    int *ibw_win, float *f0, float *xdt, float *snr1,
+    int *iavg)
+{
+    *iavg = 1;
+    wsjtx_q65sync_search(s->sync, opts->nfqso, opts->ntol,
+        opts->nfa, opts->nfb, opts->max_drift, 1, iseq);
+    *f0 = wsjtx_q65sync_f0(s->sync);
+    *xdt = wsjtx_q65sync_xdt(s->sync);
+    *snr1 = wsjtx_q65sync_snr1(s->sync);
+    if (slot_q3(s, ncw, mode, opts->nfqso, opts->ntol, 1,
+        iseq, dat4, decoded, snr2, idec, ibw_win, f0,
+        xdt) != 0)
+        return -1;
+    if (*idec >= 0)
+        return 0;
+    *iavg = 2;
+    wsjtx_q65sync_search(s->sync, opts->nfqso, opts->ntol,
+        opts->nfa, opts->nfb, opts->max_drift, 2, iseq);
+    *f0 = wsjtx_q65sync_f0(s->sync);
+    *xdt = wsjtx_q65sync_xdt(s->sync);
+    *snr1 = wsjtx_q65sync_snr1(s->sync);
+    wsjtx_q65decode_extract(s->dec, s->sync,
+        wsjtx_q65sync_ipk(s->sync),
+        wsjtx_q65sync_jpk(s->sync), 2, iseq);
+    slot_q012(s, apsym0, npass012, dat4, decoded, snr2, idec,
+        ibw_win);
+    return 0;
+}
+
+/* Single-period refinement sweep over the last search
+ * candidates with the frequency and dupe gates. Shares
+ * the running message, accept lists, and SNR. Returns 0,
+ * or -1 on allocation failure. */
+static int slot_candidates(wsjtx_q65slot_t *s,
+    const int16_t *iwave, int npts,
+    const wsjtx_q65slot_opts_t *opts, float baud, int mode,
+    const int apsym0[WSJTX_Q65AP_NAPSYM], int npassloop,
+    int nused, int iavg, int iseq,
+    int dat4[WSJTX_Q65DECODE_DAT4],
+    char decodes[][WSJTX_Q65DECODE_MSG], float *f0decodes,
+    int *ndecodes, float *snr2, wsjtx_q65slot_cb cb,
+    wsjtx_q65slot_cand_cb cand_cb, void *ctx)
+{
+    const wsjtx_q65sync_cand_t *cands =
+        wsjtx_q65sync_cands(s->sync);
+    int ncand = wsjtx_q65sync_ncand(s->sync);
+    int icand;
+
+    for (icand = 1; icand <= ncand; icand++) {
+        float f0c = cands[icand - 1].freq;
+        float xdtc = cands[icand - 1].xdt;
+        float snr1c = cands[icand - 1].snr;
+        int skip = 0;
+        int di;
+
+        for (di = 0; di < *ndecodes; di++) {
+            float fdiff = f0c - f0decodes[di];
+            float blo = -baud * (float)mode;
+            float bhi = 65.0f * baud * (float)mode;
+
+            if (fdiff > blo && fdiff < bhi)
+                skip = 1;
+        }
+        if (skip) {
+            if (cand_cb != NULL) {
+                wsjtx_q65slot_cand_t rep;
+
+                memset(&rep, 0, sizeof(rep));
+                rep.icand = icand;
+                rep.f0 = f0c;
+                rep.xdt = xdtc;
+                rep.snr1 = snr1c;
+                cand_cb(ctx, &rep);
+            }
+            continue;
+        }
+        {
+            float xdt1, f1;
+            int jpk0 = slot_jpk0(xdtc, opts->ntrperiod);
+            int ibw_o, irc_o, idfb, idtb, ndistb;
+            int idec = -1;
+
+            if (!s->c00_ready) {
+                if (wsjtx_q65slot_ana64(iwave, npts, s->c00) !=
+                    0)
+                    return -1;
+                s->c00_ready = 1;
+            }
+            slot_ap_passes(s, npts / 2, opts->ndepth, jpk0,
+                xdtc, f0c, apsym0, opts->qsoprogress,
+                opts->lapcqonly != 0, npassloop, &xdt1, &f1,
+                snr2, dat4, &idec, &ibw_o, &irc_o, &idfb,
+                &idtb, &ndistb);
+            if (cand_cb != NULL) {
+                wsjtx_q65slot_cand_t rep;
+
+                memset(&rep, 0, sizeof(rep));
+                rep.icand = icand;
+                rep.f0 = f0c;
+                rep.xdt = xdtc;
+                rep.snr1 = snr1c;
+                rep.tried = 1;
+                rep.jpk0 = jpk0;
+                rep.f1 = f1;
+                rep.xdt1 = xdt1;
+                rep.snr2 = *snr2;
+                rep.idec = idec;
+                rep.ibw = ibw_o;
+                rep.irc = irc_o;
+                rep.idfbest = idfb;
+                rep.idtbest = idtb;
+                rep.ndistbest = ndistb;
+                memcpy(rep.dat4, dat4, sizeof(rep.dat4));
+                cand_cb(ctx, &rep);
+            }
+            if (idec >= 0) {
+                if (!slot_accept(s, dat4, xdt1, f1, snr1c,
+                    opts->nutc, idec, nused, iavg, iseq, opts,
+                    decodes, f0decodes, ndecodes, snr2, cb,
+                    ctx))
+                    s->ndupe_last++;
+            }
+        }
+    }
+    return 0;
 }
 
 int wsjtx_q65slot_decode(wsjtx_q65slot_t *s, const int16_t *iwave,
@@ -284,23 +499,17 @@ int wsjtx_q65slot_decode(wsjtx_q65slot_t *s, const int16_t *iwave,
     wsjtx_q65slot_cb cb, wsjtx_q65slot_cand_cb cand_cb,
     void *ctx)
 {
-    int mode, nsps, ibwa, ibwb, maxiters, iseq, ncand, icand;
+    int mode, nsps, ibwa, ibwb, maxiters, iseq;
     int dat4[WSJTX_Q65DECODE_DAT4];
-    int idec, ibw_win;
+    int idec, ibw_win, iavg = 0, nused = 1;
     int ndecodes = 0;
     int apsym0[WSJTX_Q65AP_NAPSYM], aph10[10];
-    int apmask[WSJTX_Q65DECODE_DAT4];
-    int apsymbols[WSJTX_Q65DECODE_DAT4];
-    int ncw, npass012, npassloop, ipass, iaptype, i;
-    int q3ipk, q3jpk, imsg_best, i0, ia, ia2;
+    int ncw, npass012, npassloop, i;
     char decodes[100][WSJTX_Q65DECODE_MSG];
     char decoded[WSJTX_Q65DECODE_MSG];
     char mycall12[12], hiscall12[12];
     float f0decodes[100];
     float f0, xdt, snr1, snr2, dtdec = 0.0f, f0dec = 0.0f, baud;
-    float q3f0, q3xdt, better;
-    float *ccf1;
-    const wsjtx_q65sync_cand_t *cands;
 
     if (s == NULL || iwave == NULL || opts == NULL || cb == NULL)
         return -1;
@@ -312,7 +521,8 @@ int wsjtx_q65slot_decode(wsjtx_q65slot_t *s, const int16_t *iwave,
         return -1;
     if (npts != opts->ntrperiod * 12000)
         return -1;
-    if ((opts->ndepth & ~3) != 0 || (opts->ndepth & 3) == 0)
+    if ((opts->ndepth & 3) == 0 ||
+        (opts->ndepth & ~(3 | 16 | 128)) != 0)
         return -1;
     if (opts->max_drift < 0 || opts->max_drift >= 50)
         return -1;
@@ -382,6 +592,7 @@ int wsjtx_q65slot_decode(wsjtx_q65slot_t *s, const int16_t *iwave,
         opts->hisgrid != NULL ? opts->hisgrid : "",
         s->codewords);
     memset(dat4, 0, sizeof(dat4));
+    memset(decoded, 0, sizeof(decoded));
     wsjtx_q65sync_symspec(s->sync, iwave, iseq, 1);
     wsjtx_q65sync_search(s->sync, opts->nfqso, opts->ntol,
         opts->nfa, opts->nfb, opts->max_drift, 0, iseq);
@@ -389,53 +600,17 @@ int wsjtx_q65slot_decode(wsjtx_q65slot_t *s, const int16_t *iwave,
     xdt = wsjtx_q65sync_xdt(s->sync);
     snr1 = wsjtx_q65sync_snr1(s->sync);
     snr2 = -999.0f;
-    idec = -1;
-    if (ncw > 0) {
-        wsjtx_q65decode_ccf85_geom(wsjtx_q65sync_df(s->sync),
-            mode, opts->nfqso, opts->ntol, &i0, &ia, &ia2);
-        ccf1 = (float *)malloc((size_t)(2 * ia2 + 1) *
-            sizeof(*ccf1));
-        if (ccf1 == NULL)
-            return -1;
-        if (wsjtx_q65decode_ccf85(s->sync, &s->codewords[0][0],
-            ncw, opts->nfqso, i0, ia, ia2, &q3ipk, &q3jpk,
-            &q3f0, &q3xdt, &imsg_best, &better, ccf1) != 0) {
-            free(ccf1);
-            return -1;
-        }
-        free(ccf1);
-        if (better >= 1.10f || mode >= 8) {
-            wsjtx_q65decode_extract(s->dec, s->sync, q3ipk,
-                q3jpk);
-            wsjtx_q65decode_run_q3(s->dec, s->jc,
-                &s->codewords[0][0], ncw, dat4, decoded, &snr2,
-                &idec, &ibw_win);
-            if (idec == 3) {
-                f0 = q3f0;
-                xdt = q3xdt;
-            }
-        }
-    }
+    npass012 = opts->qsoprogress == 5 ? 3 : 2;
+    if (slot_q3(s, ncw, mode, opts->nfqso, opts->ntol, 0,
+        iseq, dat4, decoded, &snr2, &idec, &ibw_win, &f0,
+        &xdt) != 0)
+        return -1;
     if (idec < 0) {
         wsjtx_q65decode_extract(s->dec, s->sync,
             wsjtx_q65sync_ipk(s->sync),
-            wsjtx_q65sync_jpk(s->sync));
-        npass012 = opts->qsoprogress == 5 ? 3 : 2;
-        for (ipass = 0; ipass <= npass012; ipass++) {
-            const int *mp = ap0, *sp = ap0;
-
-            iaptype = 0;
-            if (ipass >= 1) {
-                iaptype = wsjtx_q65ap_masks(0, ipass, 0,
-                    apsym0, apmask, apsymbols);
-                mp = apmask;
-                sp = apsymbols;
-            }
-            wsjtx_q65decode_run(s->dec, s->jc, mp, sp, iaptype,
-                dat4, decoded, &snr2, &idec, &ibw_win);
-            if (idec >= 0)
-                break;
-        }
+            wsjtx_q65sync_jpk(s->sync), 0, iseq);
+        slot_q012(s, apsym0, npass012, dat4, decoded, &snr2,
+            &idec, &ibw_win);
     }
     npassloop = opts->qsoprogress == 5 ? 3 : 2;
     if (opts->lapcqonly)
@@ -488,89 +663,56 @@ int wsjtx_q65slot_decode(wsjtx_q65slot_t *s, const int16_t *iwave,
         f0dec = f0;
     }
     if (idec >= 0 && !slot_accept(s, dat4, dtdec, f0dec,
-        snr1, opts->nutc, idec, opts->ntrperiod, decodes,
-        f0decodes, &ndecodes, &snr2, cb, ctx))
+        snr1, opts->nutc, idec, nused, iavg, iseq, opts,
+        decodes, f0decodes, &ndecodes, &snr2, cb, ctx))
         s->ndupe_last++;
+    if (idec < 0 && (opts->ndepth & 16) != 0 &&
+        wsjtx_q65sync_navg(s->sync, iseq) >= 2) {
+        if (slot_averages(s, opts, iseq, mode, ncw, apsym0,
+            npass012, dat4, decoded, &snr2, &idec, &ibw_win,
+            &f0, &xdt, &snr1, &iavg) != 0)
+            return -1;
+        if (idec >= 0) {
+            dtdec = xdt;
+            f0dec = f0;
+            nused = wsjtx_q65sync_navg(s->sync, iseq);
+            if (!slot_accept(s, dat4, dtdec, f0dec, snr1,
+                opts->nutc, idec, nused, iavg, iseq, opts,
+                decodes, f0decodes, &ndecodes, &snr2, cb,
+                ctx))
+                s->ndupe_last++;
+        }
+    }
     s->navg0 = 1000 * wsjtx_q65sync_navg(s->sync, 0) +
         wsjtx_q65sync_navg(s->sync, 1);
     s->iseq_last = iseq;
-    ncand = wsjtx_q65sync_ncand(s->sync);
-    cands = wsjtx_q65sync_cands(s->sync);
-    for (icand = 1; icand <= ncand; icand++) {
-        float f0c = cands[icand - 1].freq;
-        float xdtc = cands[icand - 1].xdt;
-        float snr1c = cands[icand - 1].snr;
-        int skip = 0;
-        int di;
-
-        for (di = 0; di < ndecodes; di++) {
-            float fdiff = f0c - f0decodes[di];
-            float blo = -baud * (float)mode;
-            float bhi = 65.0f * baud * (float)mode;
-
-            if (fdiff > blo && fdiff < bhi)
-                skip = 1;
+    if (slot_candidates(s, iwave, npts, opts, baud, mode,
+        apsym0, npassloop, nused, iavg, iseq, dat4, decodes,
+        f0decodes, &ndecodes, &snr2, cb, cand_cb, ctx) != 0)
+        return -1;
+    if (iavg == 0 && (opts->ndepth & 16) != 0 &&
+        wsjtx_q65sync_navg(s->sync, iseq) >= 2) {
+        if (slot_averages(s, opts, iseq, mode, ncw, apsym0,
+            npass012, dat4, decoded, &snr2, &idec, &ibw_win,
+            &f0, &xdt, &snr1, &iavg) != 0)
+            return -1;
+        if (idec >= 0) {
+            dtdec = xdt;
+            f0dec = f0;
+            nused = wsjtx_q65sync_navg(s->sync, iseq);
+            if (!slot_accept(s, dat4, dtdec, f0dec, snr1,
+                opts->nutc, idec, nused, iavg, iseq, opts,
+                decodes, f0decodes, &ndecodes, &snr2, cb,
+                ctx))
+                s->ndupe_last++;
         }
-        if (skip) {
-            if (cand_cb != NULL) {
-                wsjtx_q65slot_cand_t rep;
-
-                memset(&rep, 0, sizeof(rep));
-                rep.icand = icand;
-                rep.f0 = f0c;
-                rep.xdt = xdtc;
-                rep.snr1 = snr1c;
-                cand_cb(ctx, &rep);
-            }
-            continue;
-        }
-        {
-            float xdt1, f1;
-            int jpk0 = slot_jpk0(xdtc, opts->ntrperiod);
-            int ibw_o, irc_o, idfb, idtb, ndistb;
-
-            if (!s->c00_ready) {
-                if (wsjtx_q65slot_ana64(iwave, npts, s->c00) !=
-                    0)
-                    return -1;
-                s->c00_ready = 1;
-            }
-            slot_ap_passes(s, npts / 2, opts->ndepth, jpk0,
-                xdtc, f0c, apsym0, opts->qsoprogress,
-                opts->lapcqonly != 0, npassloop, &xdt1, &f1,
-                &snr2, dat4, &idec, &ibw_o, &irc_o, &idfb,
-                &idtb, &ndistb);
-            if (cand_cb != NULL) {
-                wsjtx_q65slot_cand_t rep;
-
-                memset(&rep, 0, sizeof(rep));
-                rep.icand = icand;
-                rep.f0 = f0c;
-                rep.xdt = xdtc;
-                rep.snr1 = snr1c;
-                rep.tried = 1;
-                rep.jpk0 = jpk0;
-                rep.f1 = f1;
-                rep.xdt1 = xdt1;
-                rep.snr2 = snr2;
-                rep.idec = idec;
-                rep.ibw = ibw_o;
-                rep.irc = irc_o;
-                rep.idfbest = idfb;
-                rep.idtbest = idtb;
-                rep.ndistbest = ndistb;
-                memcpy(rep.dat4, dat4, sizeof(rep.dat4));
-                cand_cb(ctx, &rep);
-            }
-            if (idec >= 0) {
-                dtdec = xdt1;
-                f0dec = f1;
-                if (!slot_accept(s, dat4, dtdec, f0dec, snr1c,
-                    opts->nutc, idec, opts->ntrperiod, decodes,
-                    f0decodes, &ndecodes, &snr2, cb, ctx))
-                    s->ndupe_last++;
-            }
-        }
+        s->navg0 = 1000 * wsjtx_q65sync_navg(s->sync, 0) +
+            wsjtx_q65sync_navg(s->sync, 1);
+        if (slot_candidates(s, iwave, npts, opts, baud, mode,
+            apsym0, npassloop, nused, iavg, iseq, dat4,
+            decodes, f0decodes, &ndecodes, &snr2, cb, cand_cb,
+            ctx) != 0)
+            return -1;
     }
     return 0;
 }

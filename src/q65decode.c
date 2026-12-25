@@ -111,8 +111,19 @@ int wsjtx_q65decode_setup(wsjtx_q65decode_t *d, int nsubmode,
     return 0;
 }
 
+/* Spectra read for one plane: live for iavg 0,
+ * the iseq average otherwise. */
+static float dec_s1(const wsjtx_q65sync_t *s, int iavg, int iseq,
+    int j, int i)
+{
+    if (iavg == 0)
+        return wsjtx_q65sync_s1(s, j, i);
+    return wsjtx_q65sync_s1a(s, iseq, j, i);
+}
+
 void wsjtx_q65decode_extract(wsjtx_q65decode_t *d,
-    const wsjtx_q65sync_t *s, int ipk, int jpk)
+    const wsjtx_q65sync_t *s, int ipk, int jpk, int iavg,
+    int iseq)
 {
     int iz = wsjtx_q65sync_iz(s);
     int jz = wsjtx_q65sync_jz(s);
@@ -136,7 +147,7 @@ void wsjtx_q65decode_extract(wsjtx_q65decode_t *d,
                 for (b = 0; b < d->LL; b++)
                     d->s3[(size_t)(n - 1) * (size_t)d->LL +
                         (size_t)b] =
-                        wsjtx_q65sync_s1(s, j - 1, i1 - 1 + b);
+                        dec_s1(s, iavg, iseq, j - 1, i1 - 1 + b);
             }
         }
     }
@@ -310,8 +321,8 @@ void wsjtx_q65decode_ccf85_geom(float df, int mode_q65, int nfqso,
 
 int wsjtx_q65decode_ccf85(const wsjtx_q65sync_t *s,
     const int *codewords, int ncw, int nfqso, int i0, int ia,
-    int ia2, int *ipk, int *jpk, float *f0, float *xdt,
-    int *imsg_best, float *better, float *ccf1)
+    int ia2, int iavg, int iseq, int *ipk, int *jpk, float *f0,
+    float *xdt, int *imsg_best, float *better, float *ccf1)
 {
     int iz = wsjtx_q65sync_iz(s);
     int jz = wsjtx_q65sync_jz(s);
@@ -378,7 +389,7 @@ int wsjtx_q65decode_ccf85(const wsjtx_q65sync_t *s,
                         ccf[(size_t)(lag - lag1) *
                             (size_t)nfreq +
                             (size_t)(i + ia2)] +=
-                            wsjtx_q65sync_s1(s, j - 1, ii - 1);
+                            dec_s1(s, iavg, iseq, j - 1, ii - 1);
                 }
             }
         }
@@ -504,7 +515,7 @@ void wsjtx_q65decode_run_q3(wsjtx_q65decode_t *d, wsjtx_jt77code_t *c,
 
 float wsjtx_q65decode_snr(wsjtx_q65decode_t *d,
     const wsjtx_q65sync_t *s, const int dat4[WSJTX_Q65DECODE_DAT4],
-    float dtdec, float f0dec)
+    float dtdec, float f0dec, int iavg, int iseq)
 {
     int iz = wsjtx_q65sync_iz(s);
     int jz = wsjtx_q65sync_jz(s);
@@ -542,7 +553,8 @@ float wsjtx_q65decode_snr(wsjtx_q65decode_t *d,
         for (i = 1; i <= iz; i++) {
             ii = i + d->mode_q65 * itone[k - 1];
             if (ii >= 1 && ii <= iz)
-                spec[i - 1] += wsjtx_q65sync_s1(s, j - 1, ii - 1);
+                spec[i - 1] +=
+                    dec_s1(s, iavg, iseq, j - 1, ii - 1);
         }
     }
 

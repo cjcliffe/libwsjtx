@@ -10,10 +10,11 @@
 
 /** Q65 slot decode: sync and top decode with the full-AP
  *  list branch and the QSO-progress AP passes, the
- *  refinement fallback, and the candidate loop with the
- *  frequency and dupe gates. Averaged decodes, contest
- *  handling, the drift retry stage, and single-decode mode
- *  stay out, as do history and file output. */
+ *  refinement fallback, the averaged decodes with the
+ *  candidate re-run, and the candidate loop with the
+ *  frequency and dupe gates. Contest handling, the drift
+ *  retry stage, and single-decode mode stay out, as do
+ *  history and file output. */
 
 /** Largest input span in samples, 300 s at 12 kHz. */
 #define WSJTX_Q65SLOT_NMAX 3600000
@@ -61,12 +62,13 @@ typedef void (*wsjtx_q65slot_cand_cb)(void *ctx,
     const wsjtx_q65slot_cand_t *cand);
 
 /** Slot decode options. ntrperiod takes 15, 30, 60, 120,
- *  or 300; nsubmode 0-4 for A-E; ndepth 1-3; max_drift
- *  0-49. mycall, hiscall, and hisgrid feed the AP list
- *  and masks, NULL for blank. qsoprogress takes 0-5 for
- *  the QSO state; nonzero lapcqonly forces the CQ type
- *  and a single AP pass. clearave wipes the running
- *  averages. */
+ *  or 300; nsubmode 0-4 for A-E; ndepth low bits 1-3 with
+ *  bit 16 enabling averaged decodes and bit 128 the
+ *  in-tolerance average clear; max_drift 0-49. mycall,
+ *  hiscall, and hisgrid feed the AP list and masks, NULL
+ *  for blank. qsoprogress takes 0-5 for the QSO state;
+ *  nonzero lapcqonly forces the CQ type and a single AP
+ *  pass. clearave wipes the running averages. */
 typedef struct {
     int ntrperiod;
     int nsubmode;

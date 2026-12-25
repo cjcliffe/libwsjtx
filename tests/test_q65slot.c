@@ -184,6 +184,78 @@ static void render(const char *name)
     else if (strcmp(name, "ap_cq24") == 0)
         wsjtx_synth_q65(tones_cq, 30, 1, 1500.0f, -24.0f, 0.0f,
             0.0f, 0, 7002u, pcm);
+    else if (strcmp(name, "avg_q25a") == 0)
+        wsjtx_synth_q65(tones_q3, 30, 1, 1500.0f, -25.0f,
+            0.0f, 0.0f, 0, 8001u, pcm);
+    else if (strcmp(name, "avg_q25b") == 0)
+        wsjtx_synth_q65(tones_q3, 30, 1, 1500.0f, -25.0f,
+            0.0f, 0.0f, 0, 8002u, pcm);
+    else if (strcmp(name, "avg_q25c") == 0)
+        wsjtx_synth_q65(tones_q3, 30, 1, 1500.0f, -25.0f,
+            0.0f, 0.0f, 0, 8003u, pcm);
+    else if (strcmp(name, "avg_q26a") == 0)
+        wsjtx_synth_q65(tones_q3, 30, 1, 1500.0f, -26.0f,
+            0.0f, 0.0f, 0, 8004u, pcm);
+    else if (strcmp(name, "avg_q26b") == 0)
+        wsjtx_synth_q65(tones_q3, 30, 1, 1500.0f, -26.0f,
+            0.0f, 0.0f, 0, 8005u, pcm);
+    else if (strcmp(name, "avg_q26c") == 0)
+        wsjtx_synth_q65(tones_q3, 30, 1, 1500.0f, -26.0f,
+            0.0f, 0.0f, 0, 8006u, pcm);
+    else if (strcmp(name, "avg_a25a") == 0)
+        wsjtx_synth_q65(tones_a, 30, 1, 1500.0f, -25.0f, 0.0f,
+            0.0f, 0, 8011u, pcm);
+    else if (strcmp(name, "avg_a25b") == 0)
+        wsjtx_synth_q65(tones_a, 30, 1, 1500.0f, -25.0f, 0.0f,
+            0.0f, 0, 8012u, pcm);
+    else if (strcmp(name, "avg_a25c") == 0)
+        wsjtx_synth_q65(tones_a, 30, 1, 1500.0f, -25.0f, 0.0f,
+            0.0f, 0, 8013u, pcm);
+    else if (strcmp(name, "avg_a26a") == 0)
+        wsjtx_synth_q65(tones_a, 30, 1, 1500.0f, -26.0f, 0.0f,
+            0.0f, 0, 8014u, pcm);
+    else if (strcmp(name, "avg_a26b") == 0)
+        wsjtx_synth_q65(tones_a, 30, 1, 1500.0f, -26.0f, 0.0f,
+            0.0f, 0, 8015u, pcm);
+    else if (strcmp(name, "avg_a26c") == 0)
+        wsjtx_synth_q65(tones_a, 30, 1, 1500.0f, -26.0f, 0.0f,
+            0.0f, 0, 8016u, pcm);
+    else if (strcmp(name, "avg_q27a") == 0)
+        wsjtx_synth_q65(tones_q3, 30, 1, 1500.0f, -27.0f,
+            0.0f, 0.0f, 0, 8021u, pcm);
+    else if (strcmp(name, "avg_q27b") == 0)
+        wsjtx_synth_q65(tones_q3, 30, 1, 1500.0f, -27.0f,
+            0.0f, 0.0f, 0, 8022u, pcm);
+    else if (strcmp(name, "avg_q27c") == 0)
+        wsjtx_synth_q65(tones_q3, 30, 1, 1500.0f, -27.0f,
+            0.0f, 0.0f, 0, 8023u, pcm);
+    else if (strcmp(name, "avg_q28a") == 0)
+        wsjtx_synth_q65(tones_q3, 30, 1, 1500.0f, -28.0f,
+            0.0f, 0.0f, 0, 8024u, pcm);
+    else if (strcmp(name, "avg_q28b") == 0)
+        wsjtx_synth_q65(tones_q3, 30, 1, 1500.0f, -28.0f,
+            0.0f, 0.0f, 0, 8025u, pcm);
+    else if (strcmp(name, "avg_q28c") == 0)
+        wsjtx_synth_q65(tones_q3, 30, 1, 1500.0f, -28.0f,
+            0.0f, 0.0f, 0, 8026u, pcm);
+    else if (strcmp(name, "avg_q29a") == 0)
+        wsjtx_synth_q65(tones_q3, 30, 1, 1500.0f, -29.0f,
+            0.0f, 0.0f, 0, 8031u, pcm);
+    else if (strcmp(name, "avg_q29b") == 0)
+        wsjtx_synth_q65(tones_q3, 30, 1, 1500.0f, -29.0f,
+            0.0f, 0.0f, 0, 8032u, pcm);
+    else if (strcmp(name, "avg_q29c") == 0)
+        wsjtx_synth_q65(tones_q3, 30, 1, 1500.0f, -29.0f,
+            0.0f, 0.0f, 0, 8033u, pcm);
+    else if (strcmp(name, "avg_q30a") == 0)
+        wsjtx_synth_q65(tones_q3, 30, 1, 1500.0f, -30.0f,
+            0.0f, 0.0f, 0, 8034u, pcm);
+    else if (strcmp(name, "avg_q30b") == 0)
+        wsjtx_synth_q65(tones_q3, 30, 1, 1500.0f, -30.0f,
+            0.0f, 0.0f, 0, 8035u, pcm);
+    else if (strcmp(name, "avg_q30c") == 0)
+        wsjtx_synth_q65(tones_q3, 30, 1, 1500.0f, -30.0f,
+            0.0f, 0.0f, 0, 8036u, pcm);
 }
 
 typedef struct {
@@ -202,7 +274,7 @@ typedef struct {
 typedef struct {
     got_row_t rows[110];
     int nrows;
-    wsjtx_q65slot_cand_t cands[22];
+    wsjtx_q65slot_cand_t cands[44];
     int ncands;
     wsjtx_q65slot_cand_t rep0;
     int saw0;
@@ -238,7 +310,7 @@ static void cand_cb(void *ctx, const wsjtx_q65slot_cand_t *cand)
     if (cand->icand == 0) {
         g->rep0 = *cand;
         g->saw0 = 1;
-    } else if (g->ncands < 22) {
+    } else if (g->ncands < 44) {
         g->cands[g->ncands++] = *cand;
     }
 }
@@ -432,41 +504,11 @@ static int check_cand_out(const wsjtx_q65slot_cand_t *got,
     return ok;
 }
 
-static void s_case(const char *name, const char *signame,
-    const q65slot_case_t *v)
+static void check_period(const char *name, wsjtx_q65slot_t *s,
+    const collect_t *g, const q65slot_case_t *v, int pin_c00)
 {
-    wsjtx_q65slot_t *s = wsjtx_q65slot_alloc();
-    wsjtx_q65slot_opts_t opts;
-    collect_t g;
     int ibwa, ibwb, maxiters, mode, ok, k;
 
-    memset(&opts, 0, sizeof(opts));
-    opts.ntrperiod = v->ntrperiod;
-    opts.nsubmode = v->nsubmode;
-    opts.nfqso = v->nfqso;
-    opts.ntol = v->ntol;
-    opts.ndepth = v->ndepth;
-    opts.nfa = v->nfa;
-    opts.nfb = v->nfb;
-    opts.nutc = v->nutc;
-    opts.max_drift = v->maxdrift;
-    opts.clearave = 0;
-    opts.emedelay = v->emedelay;
-    opts.mycall = v->mycall;
-    opts.hiscall = v->hiscall;
-    opts.hisgrid = v->hisgrid;
-    opts.qsoprogress = v->qsoprogress;
-    opts.lapcqonly = v->lapcqonly;
-    memset(&g, 0, sizeof(g));
-    render(signame);
-    ok = s != NULL && wsjtx_q65slot_decode(s, pcm,
-        v->ntrperiod * 12000, &opts, dec_cb, cand_cb,
-        &g) == 0;
-    report(name, "rc", ok);
-    if (!ok) {
-        wsjtx_q65slot_free(s);
-        return;
-    }
     mode = 1 << v->nsubmode;
     wsjtx_q65slot_spread(mode, v->ndepth, &ibwa, &ibwb,
         &maxiters);
@@ -502,25 +544,30 @@ static void s_case(const char *name, const char *signame,
             w.xdt1 = v->txdt1;
             w.snr2 = v->tsnr2;
             memcpy(w.dat4, v->tdat4, sizeof(w.dat4));
-            ok = g.saw0 && check_cand_out(&g.rep0, &w);
+            ok = g->saw0 && check_cand_out(&g->rep0, &w);
         } else {
-            ok = !g.saw0;
+            ok = !g->saw0;
         }
     } else {
         ok = 1;
     }
     report(name, "tloop", ok);
-    ok = wsjtx_q65slot_c00_ready(s) == v->has_c00;
-    if (v->has_c00) {
-        const wsjtx_complex_f *c00 = wsjtx_q65slot_c00(s);
+    /* Average periods skip the analytic-signal pins; the
+     * tried reports prove the loop stage ran. */
+    if (pin_c00) {
+        ok = wsjtx_q65slot_c00_ready(s) == v->has_c00;
+        if (v->has_c00) {
+            const wsjtx_complex_f *c00 =
+                wsjtx_q65slot_c00(s);
 
-        ok &= c00 != NULL && v->c00n == v->npts / 2;
-        if (c00 != NULL)
-            ok &= check_cx(c00, v->npts / 2, v->c00sumr,
-                v->c00sumi, v->c00max, v->c00nv, v->c00vi,
-                v->c00vre, v->c00vim, v->c00corn);
+            ok &= c00 != NULL && v->c00n == v->npts / 2;
+            if (c00 != NULL)
+                ok &= check_cx(c00, v->npts / 2, v->c00sumr,
+                    v->c00sumi, v->c00max, v->c00nv, v->c00vi,
+                    v->c00vre, v->c00vim, v->c00corn);
+        }
+        report(name, "c00", ok);
     }
-    report(name, "c00", ok);
     ok = wsjtx_q65slot_navg0(s) == v->navg0 &&
         wsjtx_q65slot_ndupe(s) == v->ndupe &&
         wsjtx_q65slot_last_iseq(s) == v->iseq;
@@ -542,9 +589,10 @@ static void s_case(const char *name, const char *signame,
         }
     }
     report(name, "cands", ok);
-    ok = g.ncands == v->ncandrows;
-    for (k = 0; k < v->ncandrows && k < g.ncands && ok; k++) {
-        const wsjtx_q65slot_cand_t *r = &g.cands[k];
+    ok = g->ncands == v->ncandrows;
+    for (k = 0; k < v->ncandrows && k < g->ncands && ok;
+        k++) {
+        const wsjtx_q65slot_cand_t *r = &g->cands[k];
         const q65slot_candrow_t *w = &v->candrows[k];
 
         if (r->icand != w->icand)
@@ -564,7 +612,45 @@ static void s_case(const char *name, const char *signame,
     }
     report(name, "candrows", ok);
     report(name, "rows",
-        check_rows(g.rows, g.nrows, v->rows, v->nrows, 1));
+        check_rows(g->rows, g->nrows, v->rows, v->nrows, 1));
+}
+
+static void s_case(const char *name, const char *signame,
+    const q65slot_case_t *v)
+{
+    wsjtx_q65slot_t *s = wsjtx_q65slot_alloc();
+    wsjtx_q65slot_opts_t opts;
+    collect_t g;
+    int ok;
+
+    memset(&opts, 0, sizeof(opts));
+    opts.ntrperiod = v->ntrperiod;
+    opts.nsubmode = v->nsubmode;
+    opts.nfqso = v->nfqso;
+    opts.ntol = v->ntol;
+    opts.ndepth = v->ndepth;
+    opts.nfa = v->nfa;
+    opts.nfb = v->nfb;
+    opts.nutc = v->nutc;
+    opts.max_drift = v->maxdrift;
+    opts.clearave = 0;
+    opts.emedelay = v->emedelay;
+    opts.mycall = v->mycall;
+    opts.hiscall = v->hiscall;
+    opts.hisgrid = v->hisgrid;
+    opts.qsoprogress = v->qsoprogress;
+    opts.lapcqonly = v->lapcqonly;
+    memset(&g, 0, sizeof(g));
+    render(signame);
+    ok = s != NULL && wsjtx_q65slot_decode(s, pcm,
+        v->ntrperiod * 12000, &opts, dec_cb, cand_cb,
+        &g) == 0;
+    report(name, "rc", ok);
+    if (!ok) {
+        wsjtx_q65slot_free(s);
+        return;
+    }
+    check_period(name, s, &g, v, 1);
     wsjtx_q65slot_free(s);
 }
 
@@ -844,6 +930,48 @@ static void s2_case(const char *name, const q65slot_s2_t *v,
     wsjtx_q65slot_free(s);
 }
 
+static void avg_case(const char *name, const q65slot_avg_t *v,
+    const char *const *wavs, const int *clears)
+{
+    wsjtx_q65slot_t *s = wsjtx_q65slot_alloc();
+    wsjtx_q65slot_opts_t opts;
+    collect_t g;
+    char tag[64];
+    int p, ok;
+
+    for (p = 0; p < v->nperiods; p++) {
+        const q65slot_case_t *c = v->periods[p];
+
+        memset(&opts, 0, sizeof(opts));
+        opts.ntrperiod = c->ntrperiod;
+        opts.nsubmode = c->nsubmode;
+        opts.nfqso = c->nfqso;
+        opts.ntol = c->ntol;
+        opts.ndepth = c->ndepth;
+        opts.nfa = c->nfa;
+        opts.nfb = c->nfb;
+        opts.nutc = c->nutc;
+        opts.max_drift = c->maxdrift;
+        opts.clearave = clears[p];
+        opts.emedelay = c->emedelay;
+        opts.mycall = c->mycall;
+        opts.hiscall = c->hiscall;
+        opts.hisgrid = c->hisgrid;
+        opts.qsoprogress = c->qsoprogress;
+        opts.lapcqonly = c->lapcqonly;
+        memset(&g, 0, sizeof(g));
+        render(wavs[p]);
+        snprintf(tag, sizeof(tag), "%s/p%d", name, p + 1);
+        ok = s != NULL && wsjtx_q65slot_decode(s, pcm,
+            c->ntrperiod * 12000, &opts, dec_cb, cand_cb,
+            &g) == 0;
+        report(tag, "rc", ok);
+        if (ok)
+            check_period(tag, s, &g, c, 0);
+    }
+    wsjtx_q65slot_free(s);
+}
+
 static void tab_case(void)
 {
     int i;
@@ -897,7 +1025,7 @@ static void reject_case(void)
     rc = wsjtx_q65slot_decode(s, pcm, 30 * 12000, &opts,
         dec_cb, cand_cb, &g);
     check("reject depth0", rc == -1);
-    opts.ndepth = 19;
+    opts.ndepth = 35;
     rc = wsjtx_q65slot_decode(s, pcm, 30 * 12000, &opts,
         dec_cb, cand_cb, &g);
     check("reject depthbits", rc == -1);
@@ -1070,6 +1198,33 @@ int main(void)
     s2_case("accum", &q65slot_accum, 0, 0);
     s2_case("clear", &q65slot_clear, 0, 1);
     s2_case("iseq1", &q65slot_iseq1, 30, 0);
+
+    {
+        static const char *wavs_q3n[] = {
+            "avg_q29a", "avg_q29b", "avg_q29c",
+        };
+        static const char *wavs_q012n[] = {
+            "avg_a26a", "avg_a26b", "avg_a26c",
+        };
+        static const char *wavs_bottom[] = {
+            "dual", "dual", "dual",
+        };
+        static const char *wavs_clr[] = {
+            "30a_n", "30a_n", "30a_n",
+        };
+        static const char *wavs_mix[] = {
+            "avg_q29a", "avg_q29b", "noise",
+        };
+        static const int clears[] = { 1, 0, 0 };
+
+        avg_case("avg_q3n", &q65slot_avg_q3n, wavs_q3n, clears);
+        avg_case("avg_q012n", &q65slot_avg_q012n, wavs_q012n,
+            clears);
+        avg_case("avg_bottom", &q65slot_avg_bottom, wavs_bottom,
+            clears);
+        avg_case("avg_clr", &q65slot_avg_clr, wavs_clr, clears);
+        avg_case("avg_mix", &q65slot_avg_mix, wavs_mix, clears);
+    }
 
     tab_case();
     reject_case();

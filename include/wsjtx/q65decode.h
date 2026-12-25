@@ -44,9 +44,11 @@ int wsjtx_q65decode_setup(wsjtx_q65decode_t *d, int nsubmode,
 /** Copy synchronized data-symbol energies from the sync
  *  spectra at the peak offsets, then zap birdies. Data
  *  columns use 0-based j over NDATA symbols; upstream rows
- *  -64 through LL-65 map to k = i + 64. */
+ *  -64 through LL-65 map to k = i + 64. iavg 0 reads the
+ *  live spectra, otherwise the iseq average. */
 void wsjtx_q65decode_extract(wsjtx_q65decode_t *d,
-    const wsjtx_q65sync_t *s, int ipk, int jpk);
+    const wsjtx_q65sync_t *s, int ipk, int jpk, int iavg,
+    int iseq);
 
 /** Zap birdie rows of an LL by NDATA energy grid: rows
  *  holding over 15 column maxima become 1.0. Layout matches
@@ -99,12 +101,13 @@ void wsjtx_q65decode_ccf85_geom(float df, int mode_q65, int nfqso,
  *  better the best-to-next ratio; ccf1 the 2 * ia2 + 1
  *  frequency slice at the winning lag, indexed + ia2. All
  *  outputs zero on no update; upstream leaves f0, xdt, and
- *  ccf1 untouched there. Returns 0, or -1 with outputs
- *  zeroed on allocation failure. */
+ *  ccf1 untouched there. iavg 0 reads the live spectra,
+ *  otherwise the iseq average. Returns 0, or -1 with
+ *  outputs zeroed on allocation failure. */
 int wsjtx_q65decode_ccf85(const wsjtx_q65sync_t *s,
     const int *codewords, int ncw, int nfqso, int i0, int ia,
-    int ia2, int *ipk, int *jpk, float *f0, float *xdt,
-    int *imsg_best, float *better, float *ccf1);
+    int ia2, int iavg, int iseq, int *ipk, int *jpk, float *f0,
+    float *xdt, int *imsg_best, float *better, float *ccf1);
 
 /** Single-spread list decode attempt. dat4 takes 13 six-bit
  *  message integers and decoded 37 message chars with no
@@ -130,10 +133,11 @@ void wsjtx_q65decode_run_q3(wsjtx_q65decode_t *d, wsjtx_jt77code_t *c,
     int *ibw_win);
 
 /** SNR report for a decoded message: align all 85 symbol
- *  spectra by the codeword and measure dB SNR. */
+ *  spectra by the codeword and measure dB SNR. iavg 0
+ *  reads the live spectra, otherwise the iseq average. */
 float wsjtx_q65decode_snr(wsjtx_q65decode_t *d,
     const wsjtx_q65sync_t *s, const int dat4[WSJTX_Q65DECODE_DAT4],
-    float dtdec, float f0dec);
+    float dtdec, float f0dec, int iavg, int iseq);
 
 /** Message integers to 77 channel bits: twelve 6-bit
  *  values plus the top five bits of the last, no
