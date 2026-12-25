@@ -11,10 +11,11 @@
 /** Q65 slot decode: sync and top decode with the full-AP
  *  list branch and the QSO-progress AP passes, the
  *  refinement fallback, the averaged decodes with the
- *  candidate re-run, and the candidate loop with the
- *  frequency and dupe gates. Single-decode mode stops
- *  after the top decode. Contest handling and the drift
- *  retry stage stay out, as do history and file output. */
+ *  candidate re-run, the drift retry stage, and the
+ *  candidate loop with the frequency and dupe gates.
+ *  Single-decode mode stops after the top decode.
+ *  Contest handling stays out, as do history and file
+ *  output. */
 
 /** Largest input span in samples, 300 s at 12 kHz. */
 #define WSJTX_Q65SLOT_NMAX 3600000
@@ -64,7 +65,8 @@ typedef void (*wsjtx_q65slot_cand_cb)(void *ctx,
 /** Slot decode options. ntrperiod takes 15, 30, 60, 120,
  *  or 300; nsubmode 0-4 for A-E; ndepth low bits 1-3 with
  *  bit 16 enabling averaged decodes and bit 128 the
- *  in-tolerance average clear; max_drift 0-49. mycall,
+ *  in-tolerance average clear; max_drift 0-50 with 50
+ *  enabling the drift retry stage. mycall,
  *  hiscall, and hisgrid feed the AP list and masks, NULL
  *  for blank. qsoprogress takes 0-5 for the QSO state;
  *  nonzero lapcqonly forces the CQ type and a single AP

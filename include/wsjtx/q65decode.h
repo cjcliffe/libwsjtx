@@ -45,7 +45,8 @@ int wsjtx_q65decode_setup(wsjtx_q65decode_t *d, int nsubmode,
  *  spectra at the peak offsets, then zap birdies. Data
  *  columns use 0-based j over NDATA symbols; upstream rows
  *  -64 through LL-65 map to k = i + 64. iavg 0 reads the
- *  live spectra, otherwise the iseq average. */
+ *  live spectra, 3 the compensated plane, otherwise the
+ *  iseq average. */
 void wsjtx_q65decode_extract(wsjtx_q65decode_t *d,
     const wsjtx_q65sync_t *s, int ipk, int jpk, int iavg,
     int iseq);
@@ -102,7 +103,8 @@ void wsjtx_q65decode_ccf85_geom(float df, int mode_q65, int nfqso,
  *  frequency slice at the winning lag, indexed + ia2. All
  *  outputs zero on no update; upstream leaves f0, xdt, and
  *  ccf1 untouched there. iavg 0 reads the live spectra,
- *  otherwise the iseq average. Returns 0, or -1 with
+ *  3 the compensated plane, otherwise the iseq average.
+ *  Returns 0, or -1 with
  *  outputs zeroed on allocation failure. */
 int wsjtx_q65decode_ccf85(const wsjtx_q65sync_t *s,
     const int *codewords, int ncw, int nfqso, int i0, int ia,
@@ -134,7 +136,8 @@ void wsjtx_q65decode_run_q3(wsjtx_q65decode_t *d, wsjtx_jt77code_t *c,
 
 /** SNR report for a decoded message: align all 85 symbol
  *  spectra by the codeword and measure dB SNR. iavg 0
- *  reads the live spectra, otherwise the iseq average. */
+ *  reads the live spectra, 3 the compensated plane,
+ *  otherwise the iseq average. */
 float wsjtx_q65decode_snr(wsjtx_q65decode_t *d,
     const wsjtx_q65sync_t *s, const int dat4[WSJTX_Q65DECODE_DAT4],
     float dtdec, float f0dec, int iavg, int iseq);

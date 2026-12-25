@@ -111,13 +111,16 @@ int wsjtx_q65decode_setup(wsjtx_q65decode_t *d, int nsubmode,
     return 0;
 }
 
-/* Spectra read for one plane: live for iavg 0,
- * the iseq average otherwise. */
+/* Spectra read for one plane: live for iavg 0, the
+ * drift-compensated plane for iavg 3, the iseq average
+ * otherwise. */
 static float dec_s1(const wsjtx_q65sync_t *s, int iavg, int iseq,
     int j, int i)
 {
     if (iavg == 0)
         return wsjtx_q65sync_s1(s, j, i);
+    if (iavg == 3)
+        return wsjtx_q65sync_s1w(s, j, i);
     return wsjtx_q65sync_s1a(s, iseq, j, i);
 }
 

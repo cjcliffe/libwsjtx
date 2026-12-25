@@ -175,6 +175,9 @@ static void render(const char *name)
     else if (strcmp(name, "ap_q3") == 0)
         wsjtx_synth_q65(tones_q3, 30, 1, 1500.0f, -10.0f, 0.0f,
             0.0f, 0, 6001u, pcm);
+    else if (strcmp(name, "drift") == 0)
+        wsjtx_synth_q65(tones_q3, 30, 1, 1500.0f, -10.0f, 0.0f,
+            200.0f, 0, 6004u, pcm);
     else if (strcmp(name, "ap_weak") == 0)
         wsjtx_synth_q65(tones_q3, 30, 1, 1500.0f, -24.0f, 0.0f,
             0.0f, 0, 6002u, pcm);
@@ -1034,10 +1037,10 @@ static void reject_case(void)
         dec_cb, cand_cb, &g);
     check("reject depthbits", rc == -1);
     opts.ndepth = 1;
-    opts.max_drift = 50;
+    opts.max_drift = 51;
     rc = wsjtx_q65slot_decode(s, pcm, 30 * 12000, &opts,
         dec_cb, cand_cb, &g);
-    check("reject drift50", rc == -1);
+    check("reject drift51", rc == -1);
     opts.max_drift = -1;
     rc = wsjtx_q65slot_decode(s, pcm, 30 * 12000, &opts,
         dec_cb, cand_cb, &g);
@@ -1196,6 +1199,7 @@ int main(void)
     s_case("sap_signoff", "ap_save22", &q65slot_sap_signoff);
     s_case("sdual_s1", "dual", &q65slot_sdual_s1);
     s_case("s60e", "60e", &q65slot_s60e);
+    s_case("sdrift", "drift", &q65slot_sdrift);
 
     w_case("w30a_n", "30a_n", &q65slot_w30a_n);
     w_case("w30b", "30b", &q65slot_w30b);

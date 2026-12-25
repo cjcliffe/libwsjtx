@@ -24,6 +24,7 @@ struct wsjtx_q65sync {
     int i0;
     float *s1;
     float *s1a;
+    float *s1w;
     int navg[2];
     float *ccf2;
     float *ccf2_avg;
@@ -63,6 +64,7 @@ void wsjtx_q65sync_free(wsjtx_q65sync_t *s)
     wsjtx_fft_free(s->plan);
     free(s->s1);
     free(s->s1a);
+    free(s->s1w);
     free(s->ccf2);
     free(s->ccf2_avg);
     free(s->s1avg);
@@ -116,6 +118,8 @@ int wsjtx_q65sync_setup(wsjtx_q65sync_t *s, int ntrperiod,
     s->s1 = NULL;
     free(s->s1a);
     s->s1a = NULL;
+    free(s->s1w);
+    s->s1w = NULL;
     free(s->ccf2);
     s->ccf2 = NULL;
     free(s->ccf2_avg);
@@ -139,6 +143,7 @@ int wsjtx_q65sync_setup(wsjtx_q65sync_t *s, int ntrperiod,
     s->plan = wsjtx_fft_alloc(s->nsps);
     s->s1 = (float *)calloc(n, sizeof(*s->s1));
     s->s1a = (float *)calloc(2 * n, sizeof(*s->s1a));
+    s->s1w = (float *)calloc(n, sizeof(*s->s1w));
     s->ccf2 = (float *)calloc((size_t)s->iz, sizeof(*s->ccf2));
     s->ccf2_avg =
         (float *)calloc((size_t)s->iz, sizeof(*s->ccf2_avg));
@@ -149,6 +154,7 @@ int wsjtx_q65sync_setup(wsjtx_q65sync_t *s, int ntrperiod,
     s->mag2 = (float *)calloc((size_t)(s->nsps / 2 + 1),
         sizeof(*s->mag2));
     if (s->plan == NULL || s->s1 == NULL || s->s1a == NULL ||
+        s->s1w == NULL ||
         s->ccf2 == NULL || s->ccf2_avg == NULL ||
         s->s1avg == NULL || s->xdt2 == NULL || s->indx == NULL ||
         s->spec == NULL || s->mag2 == NULL)
@@ -588,6 +594,37 @@ float wsjtx_q65sync_s1a(const wsjtx_q65sync_t *s, int iseq, int j,
 {
     return s->s1a[((size_t)iseq * (size_t)s->jz + (size_t)j) *
         (size_t)s->iz + (size_t)i];
+}
+
+void wsjtx_q65sync_drift_comp(wsjtx_q65sync_t *s, int iavg,
+    int iseq, float drift)
+{
+    const float *plane = s->s1;
+    int j, i;
+
+    if (iavg != 0)
+        plane = s->s1a +
+            (size_t)iseq * (size_t)s->iz * (size_t)s->jz;
+    memcpy(s->s1w, plane,
+        (size_t)s->iz * (size_t)s->jz * sizeof(*s->s1w));
+    for (j = 0; j < s->jz; j++) {
+        int shift = (int)roundf(drift * (float)(j + 1) /
+            ((float)s->jz * s->df));
+
+        for (i = 0; i < s->iz; i++) {
+            int mm = i + 1 + shift;
+
+            if (mm >= 1 && mm <= s->iz)
+                s->s1w[(size_t)j * (size_t)s->iz + (size_t)i] =
+                    plane[(size_t)j * (size_t)s->iz +
+                    (size_t)(mm - 1)];
+        }
+    }
+}
+
+float wsjtx_q65sync_s1w(const wsjtx_q65sync_t *s, int j, int i)
+{
+    return s->s1w[(size_t)j * (size_t)s->iz + (size_t)i];
 }
 
 const float *wsjtx_q65sync_ccf2(const wsjtx_q65sync_t *s)

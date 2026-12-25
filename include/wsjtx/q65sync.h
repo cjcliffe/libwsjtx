@@ -112,6 +112,17 @@ float wsjtx_q65sync_s1(const wsjtx_q65sync_t *s, int j, int i);
 float wsjtx_q65sync_s1a(const wsjtx_q65sync_t *s, int iseq, int j,
     int i);
 
+/** Fill the drift-compensated plane from the iavg spectra
+ *  (live for 0, the iseq average otherwise), shifting each
+ *  time row by the drift ramp. Out-of-range rows keep their
+ *  source values. Needs spectra from symspec. */
+void wsjtx_q65sync_drift_comp(wsjtx_q65sync_t *s, int iavg,
+    int iseq, float drift);
+
+/** Compensated symbol energy at time row j and bin i,
+ *  0-based, from the last drift_comp call. */
+float wsjtx_q65sync_s1w(const wsjtx_q65sync_t *s, int j, int i);
+
 /** Single-period sync curve, iz bins, from the last
  *  iavg 0 search. */
 const float *wsjtx_q65sync_ccf2(const wsjtx_q65sync_t *s);

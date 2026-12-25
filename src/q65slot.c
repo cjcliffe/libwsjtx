@@ -246,10 +246,12 @@ static void slot_ap_passes(wsjtx_q65slot_t *s, int npts2,
 }
 
 /* List sync and decode for one spectra plane. f0 and
- * xdt take the list winners on a hit. Returns 0, or -1
- * on allocation failure. */
+ * xdt take the list winners on a hit. Retry mode reads
+ * the drift-compensated plane with the strict gate,
+ * always takes the list winners, and reports a hit as
+ * idec 5. Returns 0, or -1 on allocation failure. */
 static int slot_q3(wsjtx_q65slot_t *s, int ncw, int mode,
-    int nfqso, int ntol, int iavg, int iseq,
+    int nfqso, int ntol, int iavg, int iseq, int retry,
     int dat4[WSJTX_Q65DECODE_DAT4],
     char decoded[WSJTX_Q65DECODE_MSG], float *snr2, int *idec,
     int *ibw_win, float *f0, float *xdt)
@@ -257,6 +259,7 @@ static int slot_q3(wsjtx_q65slot_t *s, int ncw, int mode,
     int q3ipk, q3jpk, imsg_best, i0, ia, ia2;
     float q3f0, q3xdt, better;
     float *ccf1;
+    int plane = retry ? 3 : iavg;
 
     *idec = -1;
     if (ncw <= 0)
@@ -268,21 +271,27 @@ static int slot_q3(wsjtx_q65slot_t *s, int ncw, int mode,
     if (ccf1 == NULL)
         return -1;
     if (wsjtx_q65decode_ccf85(s->sync, &s->codewords[0][0],
-        ncw, nfqso, i0, ia, ia2, iavg, iseq, &q3ipk, &q3jpk,
+        ncw, nfqso, i0, ia, ia2, plane, iseq, &q3ipk, &q3jpk,
         &q3f0, &q3xdt, &imsg_best, &better, ccf1) != 0) {
         free(ccf1);
         return -1;
     }
     free(ccf1);
-    if (better >= 1.10f || mode >= 8) {
+    if (retry) {
+        *f0 = q3f0;
+        *xdt = q3xdt;
+    }
+    if (better >= 1.10f || (!retry && mode >= 8)) {
         wsjtx_q65decode_extract(s->dec, s->sync, q3ipk, q3jpk,
-            iavg, iseq);
+            plane, iseq);
         wsjtx_q65decode_run_q3(s->dec, s->jc,
             &s->codewords[0][0], ncw, dat4, decoded, snr2,
             idec, ibw_win);
         if (*idec == 3) {
             *f0 = q3f0;
             *xdt = q3xdt;
+            if (retry)
+                *idec = 5;
         }
     }
     return 0;
@@ -377,7 +386,7 @@ static int slot_averages(wsjtx_q65slot_t *s,
     *xdt = wsjtx_q65sync_xdt(s->sync);
     *snr1 = wsjtx_q65sync_snr1(s->sync);
     if (slot_q3(s, ncw, mode, opts->nfqso, opts->ntol, 1,
-        iseq, dat4, decoded, snr2, idec, ibw_win, f0,
+        iseq, 0, dat4, decoded, snr2, idec, ibw_win, f0,
         xdt) != 0)
         return -1;
     if (*idec >= 0)
@@ -524,7 +533,7 @@ int wsjtx_q65slot_decode(wsjtx_q65slot_t *s, const int16_t *iwave,
     if ((opts->ndepth & 3) == 0 ||
         (opts->ndepth & ~(3 | 16 | 128)) != 0)
         return -1;
-    if (opts->max_drift < 0 || opts->max_drift >= 50)
+    if (opts->max_drift < 0 || opts->max_drift > 50)
         return -1;
     if (opts->qsoprogress < 0 || opts->qsoprogress > 5)
         return -1;
@@ -602,7 +611,7 @@ int wsjtx_q65slot_decode(wsjtx_q65slot_t *s, const int16_t *iwave,
     snr2 = -999.0f;
     npass012 = opts->qsoprogress == 5 ? 3 : 2;
     if (slot_q3(s, ncw, mode, opts->nfqso, opts->ntol, 0,
-        iseq, dat4, decoded, &snr2, &idec, &ibw_win, &f0,
+        iseq, 0, dat4, decoded, &snr2, &idec, &ibw_win, &f0,
         &xdt) != 0)
         return -1;
     if (idec < 0) {
@@ -676,6 +685,25 @@ int wsjtx_q65slot_decode(wsjtx_q65slot_t *s, const int16_t *iwave,
             dtdec = xdt;
             f0dec = f0;
             nused = wsjtx_q65sync_navg(s->sync, iseq);
+            if (!slot_accept(s, dat4, dtdec, f0dec, snr1,
+                opts->nutc, idec, nused, iavg, iseq, opts,
+                decodes, f0decodes, &ndecodes, &snr2, cb,
+                ctx))
+                s->ndupe_last++;
+        }
+    }
+    if (idec < 0 && opts->max_drift == 50) {
+        if (iavg == 0)
+            wsjtx_q65sync_symspec(s->sync, iwave, iseq, 1);
+        wsjtx_q65sync_drift_comp(s->sync, iavg, iseq,
+            wsjtx_q65sync_drift(s->sync));
+        if (slot_q3(s, ncw, mode, opts->nfqso, opts->ntol,
+            iavg, iseq, 1, dat4, decoded, &snr2, &idec,
+            &ibw_win, &f0, &xdt) != 0)
+            return -1;
+        if (idec >= 0) {
+            dtdec = xdt;
+            f0dec = f0;
             if (!slot_accept(s, dat4, dtdec, f0dec, snr1,
                 opts->nutc, idec, nused, iavg, iseq, opts,
                 decodes, f0decodes, &ndecodes, &snr2, cb,
