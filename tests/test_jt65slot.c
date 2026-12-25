@@ -134,7 +134,7 @@ static void slot_case(const char *name, int which, int mode65,
         wsjtx_jt65slot_oneshot(slot, cascade, WSJTX_SYNTH_N,
             wsjtx_jt65sync_ref(sync), vec->cand[i].freq,
             vec->cand[i].dt, 1, mode65, 1000, 10, 0.0f, 0, 600,
-            NULL, &one);
+            NULL, NULL, &one);
         if (ref->gate == 0) {
             wsjtx_jt65sub_subtract(sub, cascade, WSJTX_SYNTH_N,
                 vec->cand[i].freq, ref->dt, pat.mdat,
@@ -199,7 +199,7 @@ static void slot_case(const char *name, int which, int mode65,
         memset(&one, 0x5a, sizeof(one));
         wsjtx_jt65slot_oneshot(fresh, edd, WSJTX_SYNTH_N,
             wsjtx_jt65sync_ref(sync), 1500.0f, 1.0f, 0, mode65, 1000,
-            10, 0.0f, 0, 600, NULL, &one);
+            10, 0.0f, 0, 600, NULL, NULL, &one);
         wsjtx_jt65slot_free(fresh);
         ok = one.sync2 == 0.0f && one.dt == 1.0f && one.dec.nft == 0 &&
             one.dec.qual == 0.0f && one.dec.nhist == 0 &&

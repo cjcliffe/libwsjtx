@@ -23,6 +23,24 @@ struct wsjtx_jt65decode {
     int correct[63];
     char hmsgs[WSJTX_JT65HINT_MAXMSG][23];
     int8_t hsyms[WSJTX_JT65HINT_MAXMSG][63];
+    int apbank[WSJTX_JT65AP_NTYPES][WSJTX_JT65AP_NSYM];
+};
+
+static void ap_build(wsjtx_jt65decode_t *d, wsjtx_jt65code_t *code,
+    const char *mycall, const char *hiscall, const char *hisgrid);
+static void hint_pad(char *dst, int n, const char *src);
+static int hint_blank(const char *s, int n);
+
+/* A-priori pass counts and one-based message types per QSO
+ * state, Tx6 through Tx5. */
+static const int ap_npass[6] = { 3, 4, 2, 3, 3, 4 };
+static const int ap_ntypes[6][4] = {
+    { 1, 2, 6, 0 },
+    { 2, 3, 6, 7 },
+    { 2, 3, 0, 0 },
+    { 3, 4, 5, 0 },
+    { 3, 4, 5, 0 },
+    { 2, 3, 4, 5 }
 };
 
 wsjtx_jt65decode_t *wsjtx_jt65decode_alloc(void)
@@ -38,6 +56,7 @@ wsjtx_jt65decode_t *wsjtx_jt65decode_alloc(void)
     }
     d->ltext = 0;
     memset(d->correct, 0, sizeof(d->correct));
+    memset(d->apbank, -1, sizeof(d->apbank));
     return d;
 }
 
@@ -269,25 +288,17 @@ void wsjtx_jt65decode_ftrsd(wsjtx_jt65decode_t *d, const int *mrsym,
         param[2] = -1;
 }
 
-void wsjtx_jt65decode_decode65b(wsjtx_jt65decode_t *d,
-    wsjtx_jt65code_t *code, const float *s2,
-    const wsjtx_jt65sync_pattern_t *pat, int nflip, int ntrials,
-    int naggressive, wsjtx_jt65decode_result_t *res)
-{
-    wsjtx_jt65decode_decode65b_hint(d, code, s2, pat, nflip, 0,
-        ntrials, naggressive, NULL, res);
-}
-
-void wsjtx_jt65decode_decode65b_hint(wsjtx_jt65decode_t *d,
+static void decode65b_full(wsjtx_jt65decode_t *d,
     wsjtx_jt65code_t *code, const float *s2,
     const wsjtx_jt65sync_pattern_t *pat, int nflip, int nadd,
     int ntrials, int naggressive, const wsjtx_jt65hint_opts_t *hint,
+    const wsjtx_jt65ap_opts_t *ap,
     wsjtx_jt65decode_result_t *res)
 {
     float s3[63 * 64];
     int mrsym[63], mrprob[63], mr2sym[63], mr2prob[63];
     int mrs[63], mrs2[63];
-    int ap[12];
+    int apmask[12];
     float base;
     int ntest, nlow, nfail = 0, ipk, ncount, ntry;
     int i, j;
@@ -303,6 +314,8 @@ void wsjtx_jt65decode_decode65b_hint(wsjtx_jt65decode_t *d,
     res->nhist = 0;
     memset(res->decoded, ' ', 22);
     res->decoded[22] = '\0';
+    if (ap != NULL && ap->enable)
+        ap_build(d, code, ap->mycall, ap->hiscall, ap->hisgrid);
     base = wsjtx_jt65sync_pctile(s3, 63 * 64, 50);
     for (i = 0; i < 63 * 64; i++)
         s3[i] /= base;
@@ -331,24 +344,56 @@ void wsjtx_jt65decode_decode65b_hint(wsjtx_jt65decode_t *d,
     wsjtx_jt65code_gray(mr2sym, 63, -1);
     wsjtx_jt65code_interleave(mr2sym, -1);
     wsjtx_jt65code_interleave(mr2prob, -1);
-    for (i = 0; i < 12; i++)
-        ap[i] = -1;
-    ntry = 0;
-    wsjtx_jt65decode_ftrsd(d, mrsym, mrprob, mr2sym, mr2prob, s3, ap,
-        ntrials, d->correct, res->param, &ntry);
-    res->qual = 0.001f * res->param[7];
     {
-        int ntotal = res->param[5];
-        float rtt = 0.001f * res->param[4];
-        int nd0 = 81;
-        float r0 = 0.87f;
+        char my[6];
+        int nqso = 0, npass = 1, ipass;
 
-        if (naggressive == 10) {
-            nd0 = 83;
-            r0 = 0.90f;
+        if (ap != NULL && ap->enable) {
+            hint_pad(my, 6, ap->mycall);
+            if (!hint_blank(my, 6)) {
+                nqso = ap->nqsoprogress;
+                if (nqso < 0)
+                    nqso = 0;
+                if (nqso > 5)
+                    nqso = 5;
+                npass = 1 + ap_npass[nqso];
+            }
         }
-        if (ntotal <= nd0 && rtt <= r0)
-            res->nft = 1;
+        for (ipass = 0; ipass < npass; ipass++) {
+            int ntotal, ntype = 0;
+            float rtt;
+            int nd0 = 81;
+            float r0 = 0.87f;
+
+            for (i = 0; i < 12; i++)
+                apmask[i] = -1;
+            if (ipass > 0) {
+                int known = 0;
+
+                ntype = ap_ntypes[nqso][ipass - 1];
+                memcpy(apmask, d->apbank[ntype - 1], sizeof(apmask));
+                for (i = 0; i < 12; i++) {
+                    if (apmask[i] >= 0)
+                        known++;
+                }
+                if (known == 0)
+                    continue;
+            }
+            ntry = 0;
+            wsjtx_jt65decode_ftrsd(d, mrsym, mrprob, mr2sym, mr2prob,
+                s3, apmask, ntrials, d->correct, res->param, &ntry);
+            res->qual = 0.001f * res->param[7];
+            ntotal = res->param[5];
+            rtt = 0.001f * res->param[4];
+            if (naggressive == 10) {
+                nd0 = 83;
+                r0 = 0.90f;
+            }
+            if (ntotal <= nd0 && rtt <= r0) {
+                res->nft = 1 + (ntype << 2);
+                break;
+            }
+        }
     }
     if (res->nft == 0 && hint != NULL && hint->nhint) {
         wsjtx_jt65hint_result_t hr;
@@ -402,6 +447,36 @@ suppress:
         memset(res->decoded, ' ', 22);
 }
 
+void wsjtx_jt65decode_decode65b(wsjtx_jt65decode_t *d,
+    wsjtx_jt65code_t *code, const float *s2,
+    const wsjtx_jt65sync_pattern_t *pat, int nflip, int ntrials,
+    int naggressive, wsjtx_jt65decode_result_t *res)
+{
+    decode65b_full(d, code, s2, pat, nflip, 0, ntrials,
+        naggressive, NULL, NULL, res);
+}
+
+void wsjtx_jt65decode_decode65b_hint(wsjtx_jt65decode_t *d,
+    wsjtx_jt65code_t *code, const float *s2,
+    const wsjtx_jt65sync_pattern_t *pat, int nflip, int nadd,
+    int ntrials, int naggressive, const wsjtx_jt65hint_opts_t *hint,
+    wsjtx_jt65decode_result_t *res)
+{
+    decode65b_full(d, code, s2, pat, nflip, nadd, ntrials,
+        naggressive, hint, NULL, res);
+}
+
+void wsjtx_jt65decode_decode65b_ap(wsjtx_jt65decode_t *d,
+    wsjtx_jt65code_t *code, const float *s2,
+    const wsjtx_jt65sync_pattern_t *pat, int nflip, int nadd,
+    int ntrials, int naggressive, const wsjtx_jt65hint_opts_t *hint,
+    const wsjtx_jt65ap_opts_t *ap,
+    wsjtx_jt65decode_result_t *res)
+{
+    decode65b_full(d, code, s2, pat, nflip, nadd, ntrials,
+        naggressive, hint, ap, res);
+}
+
 static const char hint_rpt[63][5] = {
     "-01", "-02", "-03", "-04", "-05",
     "-06", "-07", "-08", "-09", "-10",
@@ -439,6 +514,76 @@ static int hint_blank(const char *s, int n)
             return 0;
     }
     return 1;
+}
+
+static void ap_pack(wsjtx_jt65code_t *code, int *ap, const char *head,
+    int hn, const char *mid, const char *tail, int tn)
+{
+    char msg[23];
+    int itype, i;
+
+    memset(msg, ' ', 22);
+    msg[22] = '\0';
+    memcpy(msg, head, (size_t)hn);
+    msg[hn] = ' ';
+    memcpy(msg + hn + 1, mid, 6);
+    memcpy(msg + hn + 7, tail, (size_t)tn);
+    wsjtx_jt65code_pack(code, msg, ap, &itype);
+    if (itype != 1) {
+        for (i = 0; i < 12; i++)
+            ap[i] = -1;
+    }
+}
+
+/* A-priori bank builder. Upstream rebuilds when the calls or
+ * grid change, but never stores the grid, so the bank
+ * rebuilds on every enabled call. */
+static void ap_build(wsjtx_jt65decode_t *d, wsjtx_jt65code_t *code,
+    const char *mycall, const char *hiscall, const char *hisgrid)
+{
+    static const int cq[4] = { 62, 32, 32, 49 };
+    char my[6], hi[6], gr[4];
+    int ap[12];
+    int i, k;
+
+    for (i = 0; i < WSJTX_JT65AP_NTYPES; i++) {
+        for (k = 0; k < WSJTX_JT65AP_NSYM; k++)
+            d->apbank[i][k] = -1;
+    }
+    hint_pad(my, 6, mycall);
+    hint_pad(hi, 6, hiscall);
+    hint_pad(gr, 4, hisgrid);
+    for (i = 0; i < 4; i++)
+        d->apbank[0][i] = cq[i];
+    if (hint_blank(my, 6))
+        return;
+    ap_pack(code, ap, my, 6, my, " RRR", 4);
+    for (i = 0; i < 4; i++)
+        d->apbank[1][i] = ap[i];
+    if (hint_blank(hi, 6))
+        return;
+    ap_pack(code, ap, my, 6, hi, " RRR", 4);
+    for (i = 0; i < 9; i++)
+        d->apbank[2][i] = ap[i];
+    for (i = 0; i < 12; i++)
+        d->apbank[3][i] = ap[i];
+    ap_pack(code, ap, my, 6, hi, " 73", 3);
+    for (i = 0; i < 12; i++)
+        d->apbank[4][i] = ap[i];
+    if (hint_blank(gr, 4))
+        return;
+    {
+        char tail[5];
+
+        tail[0] = ' ';
+        memcpy(tail + 1, gr, 4);
+        ap_pack(code, ap, my, 6, hi, tail, 5);
+        for (i = 0; i < 12; i++)
+            d->apbank[5][i] = ap[i];
+        ap_pack(code, ap, "CQ", 2, hi, tail, 5);
+        for (i = 0; i < 12; i++)
+            d->apbank[6][i] = ap[i];
+    }
 }
 
 static void hint_bank(wsjtx_jt65decode_t *d, wsjtx_jt65code_t *code,
@@ -603,4 +748,10 @@ const int8_t (*wsjtx_jt65decode_hint_syms(
     const wsjtx_jt65decode_t *d))[63]
 {
     return d->hsyms;
+}
+
+const int (*wsjtx_jt65decode_ap_bank(
+    const wsjtx_jt65decode_t *d))[WSJTX_JT65AP_NSYM]
+{
+    return d->apbank;
 }

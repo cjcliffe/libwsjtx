@@ -114,6 +114,11 @@ static void vslot_case(const jt65vslot_case_t *c)
     opts.hint.hisgrid = c->hisgrid;
     opts.hint.calls = bank;
     opts.hint.ncalls = 2;
+    opts.ap.enable = c->apenable;
+    opts.ap.nqsoprogress = c->apnqso;
+    opts.ap.mycall = c->mycall;
+    opts.ap.hiscall = c->hiscall;
+    opts.ap.hisgrid = c->hisgrid;
     ngotrows = 0;
     wsjtx_jt65slot_decode(slot, edd, WSJTX_SYNTH_N, &opts, record_cb,
         NULL);

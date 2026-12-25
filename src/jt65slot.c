@@ -138,7 +138,8 @@ static void slot_select_s2(float *dst, const float *src, int mode65)
  * they are not kept. */
 static void slot_avg(wsjtx_jt65slot_t *s, int nsave, int nutc, float dtx,
     int nflip, int nfreq, int mode65, int ntol, int ntrials,
-    int naggressive, const wsjtx_jt65hint_opts_t *hint, int *nsum,
+    int naggressive, const wsjtx_jt65hint_opts_t *hint,
+    const wsjtx_jt65ap_opts_t *ap, int *nsum,
     int *nftt, char *avemsg, float *qave, int *nsmo)
 {
     float s2b[126 * 66];
@@ -204,8 +205,8 @@ static void slot_avg(wsjtx_jt65slot_t *s, int nsave, int nutc, float dtx,
     {
         wsjtx_jt65decode_result_t res;
 
-        wsjtx_jt65decode_decode65b_hint(s->decode, s->code, s3c, &s->pat,
-            nflip, 0, ntrials, naggressive, hint, &res);
+        wsjtx_jt65decode_decode65b_ap(s->decode, s->code, s3c, &s->pat,
+            nflip, 0, ntrials, naggressive, hint, ap, &res);
         *nftt = res.nft;
         memcpy(avemsg, res.decoded, 22);
         if (res.nft >= 1) {
@@ -221,7 +222,8 @@ static void slot_avg(wsjtx_jt65slot_t *s, int nsave, int nutc, float dtx,
 void wsjtx_jt65slot_oneshot(wsjtx_jt65slot_t *s, const float *dd, int npts,
     const float *ref, float freq, float dt, int nflip, int mode65,
     int ntrials, int naggressive, float width, int bvhf, int ntol,
-    const wsjtx_jt65hint_opts_t *hint, wsjtx_jt65slot_one_t *one)
+    const wsjtx_jt65hint_opts_t *hint,
+    const wsjtx_jt65ap_opts_t *ap, wsjtx_jt65slot_one_t *one)
 {
     float ccfbest, dtbest, sq0;
     int n5, n6;
@@ -302,8 +304,8 @@ void wsjtx_jt65slot_oneshot(wsjtx_jt65slot_t *s, const float *dd, int npts,
                 }
             }
             slot_select_s2(s->s2, s->s1, mode65);
-            wsjtx_jt65decode_decode65b_hint(s->decode, s->code, s->s2,
-                &s->pat, nflip, ismo, ntrials, naggressive, hint,
+            wsjtx_jt65decode_decode65b_ap(s->decode, s->code, s->s2,
+                &s->pat, nflip, ismo, ntrials, naggressive, hint, ap,
                 &one->dec);
             if (one->dec.nft == 1) {
                 one->nsmo = ismo;
@@ -434,7 +436,8 @@ void wsjtx_jt65slot_decode(wsjtx_jt65slot_t *s, const float *dd, int npts,
             wsjtx_jt65slot_oneshot(s, s->ddwork, npts,
                 wsjtx_jt65sync_ref(s->sync), freq, dtx, nflip,
                 opts->mode65, opts->ntrials, naggressive, width,
-                opts->bvhf, opts->ntol, &opts->hint, &one);
+                opts->bvhf, opts->ntol, &opts->hint, &opts->ap,
+                &one);
             if (!opts->bvhf) {
                 int ibad = 0;
 
@@ -497,7 +500,8 @@ void wsjtx_jt65slot_decode(wsjtx_jt65slot_t *s, const float *dd, int npts,
                     slot_avg(s, s->nsave, opts->nutc, dtx, nflip,
                         nfreq, opts->mode65, opts->ntol,
                         opts->ntrials, naggressive, &opts->hint,
-                        &nsum, &nftt, avemsg, &qave, &nsmo);
+                        &opts->ap, &nsum, &nftt, avemsg, &qave,
+                        &nsmo);
                     if (nftt >= 1 && nsum >= 2) {
                         nqave = (int)qave;
                         if (nqave > 9999)

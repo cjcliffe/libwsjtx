@@ -5,9 +5,8 @@
 #include <stdint.h>
 
 /** JT65 message decode: symbol likelihoods, soft-decision
- *  Reed-Solomon decode, and message unpacking. First cut covers
- *  the unhinted single-signal path; a-priori and hinted passes
- *  stay out. */
+ *  Reed-Solomon decode, and message unpacking. Covers the
+ *  single-signal path with a-priori and hinted passes. */
 
 #include <wsjtx/jt65code.h>
 #include <wsjtx/jt65sync.h>
@@ -38,7 +37,9 @@ void wsjtx_jt65decode_chkhist(const int *mrsym, int *nmax, int *ipk);
  *  symbol spectra, 63 rows of 64, for candidate scoring. ap
  *  takes 12 mask symbols, negative for absent. correct takes 63
  *  codeword symbols, param nine diagnostics, ntry the winning
- *  trial. */
+ *  trial. With no candidates param reports 32768 distances,
+ *  -1 soft count, and zero ratio and quality; upstream
+ *  converts the 0/0 ratio to an integer instead. */
 void wsjtx_jt65decode_ftrsd(wsjtx_jt65decode_t *d, const int *mrsym,
     const int *mrprob, const int *mr2sym, const int *mr2prob,
     const float *s3a, const int *ap, int ntrials, int *correct,
@@ -120,5 +121,40 @@ void wsjtx_jt65decode_decode65b_hint(wsjtx_jt65decode_t *d,
     int ntrials, int naggressive,
     const wsjtx_jt65hint_opts_t *hint,
     wsjtx_jt65decode_result_t *res);
+
+/** A-priori bank shape: seven message types by twelve
+ *  packed symbols. */
+#define WSJTX_JT65AP_NTYPES 7
+#define WSJTX_JT65AP_NSYM 12
+
+/** A-priori decode options. enable switches the bank and the
+ *  QSO-progress passes on; nqsoprogress takes 0-5 for the QSO
+ *  state. mycall and hiscall read to 12 characters, hisgrid
+ *  to 6; the bank truncates calls to 6 and the grid to 4. */
+typedef struct {
+    int enable;
+    int nqsoprogress;
+    const char *mycall;
+    const char *hiscall;
+    const char *hisgrid;
+} wsjtx_jt65ap_opts_t;
+
+/** Decode with a-priori passes before the hinted fallback.
+ *  Either options pointer may be NULL to skip that stage.
+ *  An a-priori win reports nft 1 plus four times the
+ *  one-based winning type. */
+void wsjtx_jt65decode_decode65b_ap(wsjtx_jt65decode_t *d,
+    wsjtx_jt65code_t *code, const float *s2,
+    const wsjtx_jt65sync_pattern_t *pat, int nflip, int nadd,
+    int ntrials, int naggressive,
+    const wsjtx_jt65hint_opts_t *hint,
+    const wsjtx_jt65ap_opts_t *ap,
+    wsjtx_jt65decode_result_t *res);
+
+/** A-priori bank from the last decode65b_ap call: seven rows
+ *  of twelve packed symbols, negative for unknown. The bank
+ *  rebuilds on every enabled call and persists otherwise. */
+const int (*wsjtx_jt65decode_ap_bank(
+    const wsjtx_jt65decode_t *d))[WSJTX_JT65AP_NSYM];
 
 #endif

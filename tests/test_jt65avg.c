@@ -160,7 +160,7 @@ int main(void)
             wsjtx_jt65slot_oneshot(slot, edd, WSJTX_SYNTH_N,
                 wsjtx_jt65sync_ref(sync), avg_periods[p].cand[i].freq,
                 avg_periods[p].cand[i].dt, 1, 1, 1000, 10, 0.0f, 0,
-                50, NULL, &one);
+                50, NULL, NULL, &one);
             if (fabsf(one.sync2 - ref->sync2) >
                 1e-3f + 1e-4f * ref->sync2)
                 bad = 1;

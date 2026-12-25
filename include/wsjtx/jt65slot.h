@@ -4,8 +4,9 @@
 
 /** JT65 slot decode: single-signal decode of one candidate plus
  *  the multi-pass candidate loop with averaging, subtraction,
- *  and acceptance gates. Covers hinted fallback, single-decode
- *  narrowing, and the VHF shorthand path. */
+ *  and acceptance gates. Covers a-priori passes, hinted
+ *  fallback, single-decode narrowing, and the VHF shorthand
+ *  path. */
 
 #include <wsjtx/jt65code.h>
 #include <wsjtx/jt65decode.h>
@@ -46,12 +47,14 @@ void wsjtx_jt65slot_free(wsjtx_jt65slot_t *s);
  *  soft-decision search. width carries the VHF line width in
  *  Hz; nonzero bvhf tries shorthand first. ntol is the
  *  shorthand search half-width. hint enables the hinted
- *  fallback, NULL to skip. Skipped fields keep the previous
- *  call's values. */
+ *  fallback, NULL to skip. ap enables the a-priori passes,
+ *  NULL to skip. Skipped fields keep the previous call's
+ *  values. */
 void wsjtx_jt65slot_oneshot(wsjtx_jt65slot_t *s, const float *dd, int npts,
     const float *ref, float freq, float dt, int nflip, int mode65,
     int ntrials, int naggressive, float width, int bvhf, int ntol,
-    const wsjtx_jt65hint_opts_t *hint, wsjtx_jt65slot_one_t *one);
+    const wsjtx_jt65hint_opts_t *hint,
+    const wsjtx_jt65ap_opts_t *ap, wsjtx_jt65slot_one_t *one);
 
 /** Per-pass search report. ca holds ncand candidates. Shares
  *  the decode callback context. */
@@ -68,7 +71,8 @@ typedef void (*wsjtx_jt65slot_pass_cb)(void *ctx, int ipass, int ncand,
  *  the search to nfqso +/- ntol and stops after the first
  *  display. bvhf enables the VHF path: line-width fit,
  *  single-peak search, and shorthand. hint enables the
- *  hinted fallback inside each decode. */
+ *  hinted fallback inside each decode. ap enables the
+ *  a-priori passes inside each decode. */
 typedef struct {
     int nf1;
     int nf2;
@@ -86,6 +90,7 @@ typedef struct {
     int single_decode;
     int bvhf;
     wsjtx_jt65hint_opts_t hint;
+    wsjtx_jt65ap_opts_t ap;
 } wsjtx_jt65slot_opts_t;
 
 /** Run the decode over nf1..nf2 Hz. Fires the callback per
