@@ -25,13 +25,13 @@ narrowing, and VHF shorthand stay out. Try
 
 ### Q65
 
-Submodes A-D decode end to end for 15-300 s periods:
+Submodes A-E decode end to end for 15-300 s periods:
 message layer, sync search, demodulation, message decode,
-a-priori passes, averaged decodes, and slot orchestration
-(`jt77code`, `q65code`, `q65sync`, `q65decode`, `q65ap`,
-`q65slot`). Contest handling, the drift retry stage,
-single-decode mode, and submode E stay out. Try
-`tools/q65decode <file.wav>` on a Q65 recording.
+a-priori passes, averaged decodes, single-decode mode,
+drift retry, and slot orchestration (`jt77code`,
+`q65code`, `q65sync`, `q65decode`, `q65ap`, `q65slot`).
+Contest handling stays out. Try `tools/q65decode
+<file.wav>` on a Q65 recording.
 
 ### FT8
 
