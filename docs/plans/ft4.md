@@ -39,7 +39,8 @@ sync blocks, and slot driver are new.
    the a-priori setup, subtraction, and the multi-pass
    disk slot loop with acceptance gates, plus the
    `ft4decode` WAV tool. Verification runs single, weak,
-   mixed, dupe, AP, and contest inputs through a slot
+   mixed, dupe, AP, contest, CQ-only, and blank-call
+   inputs through a slot
    oracle comparing per-candidate outputs and callback
    rows; weak ghosts failing on both sides past the first
    pass leave their noise refinement peaks unpinned.

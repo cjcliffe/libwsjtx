@@ -1096,6 +1096,8 @@ static void e15_case(void)
     collect_t g1, g2;
     int r, ok = 1, i, k;
 
+    memset(&g1, 0, sizeof(g1));
+    memset(&g2, 0, sizeof(g2));
     memset(&opts, 0, sizeof(opts));
     opts.ntrperiod = 15;
     opts.nsubmode = 4;
