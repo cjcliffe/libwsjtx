@@ -72,6 +72,7 @@ add_library(wsjtx STATIC
     src/ft8slot.c
     src/ft4code.c
     src/ft4sync.c
+    src/ft4demod.c
 )
 target_include_directories(wsjtx PUBLIC
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
