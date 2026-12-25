@@ -36,6 +36,14 @@ struct wsjtx_q65slot {
     float top_f0;
     float top_xdt;
     float top_snr1;
+    int hist_n;
+    int hist_f0[100];
+    char hist_msg[100][37];
+    int ncallers;
+    wsjtx_q65ap_caller_t callers[WSJTX_Q65AP_MAXCALLERS];
+    int nqf_n;
+    int nqf[20];
+    int ncw;
 };
 
 static const int ap0[WSJTX_Q65DECODE_DAT4] = { 0 };
@@ -216,8 +224,9 @@ static void slot_call12(const char *call, char out[12])
  * first decode. Reports the last pass run. */
 static void slot_ap_passes(wsjtx_q65slot_t *s, int npts2,
     int ndepth, int jpk0, float xdt0, float f0,
-    const int apsym0[WSJTX_Q65AP_NAPSYM], int progress,
-    int lapcqonly, int npass, float *xdt1, float *f1,
+    const int apsym0[WSJTX_Q65AP_NAPSYM], const int aph10[10],
+    int progress, int lapcqonly, int ncontest, int npass,
+    float *xdt1, float *f1,
     float *snr2, int dat4[WSJTX_Q65DECODE_DAT4], int *idec,
     int *ibw_o, int *irc_o, int *idfb, int *idtb, int *ndistb)
 {
@@ -231,7 +240,8 @@ static void slot_ap_passes(wsjtx_q65slot_t *s, int npts2,
 
         if (ipass >= 1) {
             iaptype = wsjtx_q65ap_masks(progress, ipass,
-                lapcqonly, apsym0, apmask, apsymbols);
+                ncontest, lapcqonly, apsym0, aph10, apmask,
+                apsymbols);
             mp = apmask;
             sp = apsymbols;
         }
@@ -299,7 +309,8 @@ static int slot_q3(wsjtx_q65slot_t *s, int ncw, int mode,
 
 /* Pinned-progress AP loop over the workspace grid. */
 static void slot_q012(wsjtx_q65slot_t *s,
-    const int apsym0[WSJTX_Q65AP_NAPSYM], int npass012,
+    const int apsym0[WSJTX_Q65AP_NAPSYM], const int aph10[10],
+    int ncontest, int npass012,
     int dat4[WSJTX_Q65DECODE_DAT4],
     char decoded[WSJTX_Q65DECODE_MSG], float *snr2, int *idec,
     int *ibw_win)
@@ -314,8 +325,8 @@ static void slot_q012(wsjtx_q65slot_t *s,
 
         iaptype = 0;
         if (ipass >= 1) {
-            iaptype = wsjtx_q65ap_masks(0, ipass, 0, apsym0,
-                apmask, apsymbols);
+            iaptype = wsjtx_q65ap_masks(0, ipass, ncontest, 0,
+                apsym0, aph10, apmask, apsymbols);
             mp = apmask;
             sp = apsymbols;
         }
@@ -326,11 +337,232 @@ static void slot_q012(wsjtx_q65slot_t *s,
     }
 }
 
+/* Contest history load with the 24 h purge. The scan
+ * runs a fixed trip count over the loaded entries: a
+ * purge shifts the tail left but the scan keeps
+ * advancing, so an entry shifted into a passed slot
+ * survives and the stale copy past the shrunken count
+ * can itself be purged. Out-of-range counts empty the
+ * history. A zero clock keeps every entry. */
+static void slot_hist_load(wsjtx_q65slot_t *s,
+    const wsjtx_q65ap_caller_t *callers, int ncallers,
+    long now)
+{
+    int n, trip, j, k;
+
+    if (ncallers < 0 ||
+        ncallers > WSJTX_Q65AP_MAXCALLERS ||
+        (ncallers > 0 && callers == NULL))
+        ncallers = 0;
+    n = ncallers;
+    for (j = 0; j < n; j++)
+        s->callers[j] = callers[j];
+    trip = n;
+    for (j = 0; j < trip; j++) {
+        float hours =
+            (float)(now - s->callers[j].nsec) / 3600.0f;
+        if (hours > 24.0f) {
+            for (k = j; k < n - 1; k++)
+                s->callers[k] = s->callers[k + 1];
+            n--;
+        }
+    }
+    s->ncallers = n;
+}
+
+/* Decode-history save into the 100-deep ring, saturated. */
+static void slot_hist_save(wsjtx_q65slot_t *s, int f0,
+    const char *msg)
+{
+    int i;
+
+    if (s->hist_n >= 100) {
+        for (i = 0; i < 99; i++) {
+            int k;
+
+            s->hist_f0[i] = s->hist_f0[i + 1];
+            for (k = 0; k < 37; k++)
+                s->hist_msg[i][k] = s->hist_msg[i + 1][k];
+        }
+        s->hist_n = 99;
+    }
+    s->hist_f0[s->hist_n] = f0;
+    for (i = 0; i < 37; i++) {
+        char ch = msg[i];
+        s->hist_msg[s->hist_n][i] = ch == '\0' ? ' ' : ch;
+    }
+    s->hist_n++;
+}
+
+/* Decode-history lookup: with a blank hiscall, the
+ * newest decode within 10 Hz whose first token is 3 to
+ * 12 chars long supplies the second token as hiscall
+ * and the third as hisgrid when the grid validates;
+ * otherwise both stay blank. */
+static void slot_hist_lookup(wsjtx_q65slot_t *s, int f0,
+    char *hiscall, char *hisgrid)
+{
+    int i, i1, i2, k;
+
+    if (hiscall[0] != ' ' || hiscall[1] != ' ' ||
+        hiscall[2] != ' ')
+        return;
+    for (i = 0; i < 12; i++)
+        hiscall[i] = ' ';
+    for (i = 0; i < 6; i++)
+        hisgrid[i] = ' ';
+    for (i = s->hist_n - 1; i >= 0; i--) {
+        char g4[4];
+
+        if (abs(s->hist_f0[i] - f0) > 10)
+            continue;
+        i1 = -1;
+        for (k = 0; k < 37; k++) {
+            if (s->hist_msg[i][k] == ' ') {
+                i1 = k;
+                break;
+            }
+        }
+        if (i1 < 3 || i1 > 12)
+            continue;
+        i2 = -1;
+        for (k = i1 + 1; k < 37; k++) {
+            if (s->hist_msg[i][k] == ' ') {
+                i2 = k;
+                break;
+            }
+        }
+        if (i2 < 0)
+            i2 = i1;
+        for (k = 0; k < 12 && i1 + 1 + k < i2; k++)
+            hiscall[k] = s->hist_msg[i][i1 + 1 + k];
+        for (k = 0; k < 4; k++)
+            g4[k] = ' ';
+        for (k = 0; k < 4 && i2 + 1 + k < 37; k++)
+            g4[k] = s->hist_msg[i][i2 + 1 + k];
+        if (g4[0] >= 'A' && g4[0] <= 'R' &&
+            g4[1] >= 'A' && g4[1] <= 'R' &&
+            g4[2] >= '0' && g4[2] <= '9' &&
+            g4[3] >= '0' && g4[3] <= '9' &&
+            !(g4[0] == 'R' && g4[1] == 'R' &&
+            g4[2] == '7' && g4[3] == '3')) {
+            for (k = 0; k < 4; k++)
+                hisgrid[k] = g4[k];
+        }
+        return;
+    }
+}
+
+/* Contest-history update from one decoded message, stamped
+ * with now. The second token is the DX call and the third
+ * starts the DX grid. A known call is refreshed; a new
+ * call with a valid grid is appended, dropping the oldest
+ * entry at the cap. Messages with compound calls are
+ * ignored. The file write stays out. */
+static void slot_hist2(wsjtx_q65slot_t *s, const char *msg,
+    int nfreq, long now)
+{
+    char msg0[37];
+    char c6[6], g4[4];
+    int i, j, i0, i1, i2, k;
+
+    for (i = 0; i < 37; i++) {
+        char ch = msg[i];
+        msg0[i] = ch == '\0' ? ' ' : ch;
+    }
+    for (i = 0; i < 37; i++) {
+        if (msg0[i] == '/')
+            return;
+    }
+    i0 = -1;
+    for (i = 0; i + 2 < 37; i++) {
+        if (msg0[i] == ' ' && msg0[i + 1] == 'R' &&
+            msg0[i + 2] == ' ') {
+            i0 = i;
+            break;
+        }
+    }
+    if (i0 >= 6) {
+        for (i = i0 + 1; i + 2 < 37; i++)
+            msg0[i] = msg0[i + 2];
+        msg0[35] = ' ';
+        msg0[36] = ' ';
+    }
+    i1 = -1;
+    for (i = 0; i < 37; i++) {
+        if (msg0[i] == ' ') {
+            i1 = i;
+            break;
+        }
+    }
+    for (i = 0; i < 6; i++)
+        c6[i] = ' ';
+    for (i = 0; i < 4; i++)
+        g4[i] = ' ';
+    if (i1 >= 3 && i1 <= 12) {
+        i2 = -1;
+        for (i = i1 + 1; i < 37; i++) {
+            if (msg0[i] == ' ') {
+                i2 = i;
+                break;
+            }
+        }
+        if (i2 < 0)
+            i2 = i1;
+        for (k = 0; k < 6 && i1 + 1 + k < i2; k++)
+            c6[k] = msg0[i1 + 1 + k];
+        for (k = 0; k < 4 && i2 + 1 + k < 37; k++)
+            g4[k] = msg0[i2 + 1 + k];
+    }
+    for (j = 0; j < s->ncallers; j++) {
+        char cj[6];
+        int same = 1;
+        for (i = 0; i < 6; i++)
+            cj[i] = ' ';
+        for (i = 0; i < 6 && s->callers[j].call[i] != '\0';
+            i++)
+            cj[i] = s->callers[j].call[i];
+        for (i = 0; i < 6; i++) {
+            if (cj[i] != c6[i]) {
+                same = 0;
+                break;
+            }
+        }
+        if (same) {
+            s->callers[j].nsec = now;
+            s->callers[j].nfreq = nfreq;
+            return;
+        }
+    }
+    if (!(g4[0] >= 'A' && g4[0] <= 'R' &&
+        g4[1] >= 'A' && g4[1] <= 'R' &&
+        g4[2] >= '0' && g4[2] <= '9' &&
+        g4[3] >= '0' && g4[3] <= '9') ||
+        (g4[0] == 'R' && g4[1] == 'R' && g4[2] == '7' &&
+        g4[3] == '3'))
+        return;
+    if (s->ncallers >= WSJTX_Q65AP_MAXCALLERS) {
+        for (j = 0; j < s->ncallers - 1; j++)
+            s->callers[j] = s->callers[j + 1];
+        s->ncallers--;
+    }
+    for (i = 0; i < 6 && c6[i] != ' '; i++)
+        s->callers[s->ncallers].call[i] = c6[i];
+    s->callers[s->ncallers].call[i] = '\0';
+    for (i = 0; i < 4; i++)
+        s->callers[s->ncallers].grid[i] = g4[i];
+    s->callers[s->ncallers].grid[4] = '\0';
+    s->callers[s->ncallers].nsec = now;
+    s->callers[s->ncallers].nfreq = nfreq;
+    s->ncallers++;
+}
+
 /* Unpack, dupe gate, SNR report, and callback row for one
  * decode. Returns nonzero on accept. The report feeds the
  * running SNR, carried by later failed refinements. The
  * SNR reads the last decode plane; AutoClrAvg wipes the
- * running average on an in-tolerance accept. */
+ * running average on an in-tolerance accept, except on
+ * lagain decodes. */
 static int slot_accept(wsjtx_q65slot_t *s,
     const int dat4[WSJTX_Q65DECODE_DAT4], float dtdec,
     float f0dec, float snr1a, int nutc, int idec, int nused,
@@ -360,7 +592,12 @@ static int slot_accept(wsjtx_q65slot_t *s,
     nsnr = (int)roundf(*snr2);
     cb(ctx, nutc, snr1a, nsnr, dtdec, f0dec, *snr2, decoded,
         idec, nused, opts->ntrperiod);
-    if ((opts->ndepth & 128) != 0 &&
+    if (opts->ncontest == 1)
+        slot_hist2(s, decoded, (int)roundf(f0dec),
+            opts->hist_now);
+    else
+        slot_hist_save(s, (int)roundf(f0dec), decoded);
+    if ((opts->ndepth & 128) != 0 && !opts->lagain &&
         (int)fabsf(f0dec - (float)opts->nfqso) <= opts->ntol)
         wsjtx_q65sync_clravg(s->sync, iseq);
     return 1;
@@ -374,6 +611,7 @@ static int slot_accept(wsjtx_q65slot_t *s,
 static int slot_averages(wsjtx_q65slot_t *s,
     const wsjtx_q65slot_opts_t *opts, int iseq, int mode,
     int ncw, const int apsym0[WSJTX_Q65AP_NAPSYM],
+    const int aph10[10],
     int npass012, int dat4[WSJTX_Q65DECODE_DAT4],
     char decoded[WSJTX_Q65DECODE_MSG], float *snr2, int *idec,
     int *ibw_win, float *f0, float *xdt, float *snr1,
@@ -400,8 +638,8 @@ static int slot_averages(wsjtx_q65slot_t *s,
     wsjtx_q65decode_extract(s->dec, s->sync,
         wsjtx_q65sync_ipk(s->sync),
         wsjtx_q65sync_jpk(s->sync), 2, iseq);
-    slot_q012(s, apsym0, npass012, dat4, decoded, snr2, idec,
-        ibw_win);
+    slot_q012(s, apsym0, aph10, opts->ncontest, npass012,
+        dat4, decoded, snr2, idec, ibw_win);
     return 0;
 }
 
@@ -412,19 +650,20 @@ static int slot_averages(wsjtx_q65slot_t *s,
 static int slot_candidates(wsjtx_q65slot_t *s,
     const int16_t *iwave, int npts,
     const wsjtx_q65slot_opts_t *opts, float baud, int mode,
-    const int apsym0[WSJTX_Q65AP_NAPSYM], int npassloop,
+    const int apsym0[WSJTX_Q65AP_NAPSYM], const int aph10[10],
+    int ndepth, int npassloop, int npass012, int ncw,
     int nused, int iavg, int iseq,
     int dat4[WSJTX_Q65DECODE_DAT4],
     char decodes[][WSJTX_Q65DECODE_MSG], float *f0decodes,
     int *ndecodes, float *snr2, wsjtx_q65slot_cb cb,
     wsjtx_q65slot_cand_cb cand_cb, void *ctx)
 {
-    const wsjtx_q65sync_cand_t *cands =
-        wsjtx_q65sync_cands(s->sync);
     int ncand = wsjtx_q65sync_ncand(s->sync);
     int icand;
 
     for (icand = 1; icand <= ncand; icand++) {
+        const wsjtx_q65sync_cand_t *cands =
+            wsjtx_q65sync_cands(s->sync);
         float f0c = cands[icand - 1].freq;
         float xdtc = cands[icand - 1].xdt;
         float snr1c = cands[icand - 1].snr;
@@ -454,19 +693,61 @@ static int slot_candidates(wsjtx_q65slot_t *s,
         }
         {
             float xdt1, f1;
-            int jpk0 = slot_jpk0(xdtc, opts->ntrperiod);
+            float lxdt = xdtc, lf0 = f0c, lsnr1 = snr1c;
+            int jpk0;
             int ibw_o, irc_o, idfb, idtb, ndistb;
             int idec = -1;
 
+            if (opts->ncontest == -1) {
+                float f0 = f0c, xdt = xdtc, snr1 = snr1c;
+                char decoded0[WSJTX_Q65DECODE_MSG];
+                int nfqso = (int)roundf(f0c);
+                int ibw_win = 0;
+
+                wsjtx_q65sync_symspec(s->sync, iwave, iseq,
+                    1);
+                wsjtx_q65sync_search(s->sync, nfqso,
+                    opts->ntol, opts->nfa, opts->nfb,
+                    opts->max_drift, iavg, iseq);
+                f0 = wsjtx_q65sync_f0(s->sync);
+                xdt = wsjtx_q65sync_xdt(s->sync);
+                snr1 = wsjtx_q65sync_snr1(s->sync);
+                if (slot_q3(s, ncw, mode, nfqso, opts->ntol,
+                    iavg, iseq, 0, dat4, decoded0, snr2,
+                    &idec, &ibw_win, &f0, &xdt) != 0)
+                    return -1;
+                if (idec < 0 && iavg == 2) {
+                    wsjtx_q65decode_extract(s->dec, s->sync,
+                        wsjtx_q65sync_ipk(s->sync),
+                        wsjtx_q65sync_jpk(s->sync), iavg,
+                        iseq);
+                    slot_q012(s, apsym0, aph10,
+                        opts->ncontest, npass012, dat4,
+                        decoded0, snr2, &idec, &ibw_win);
+                }
+                if (idec >= 0) {
+                    if (!slot_accept(s, dat4, xdt, f0, snr1,
+                        opts->nutc, idec, nused, iavg, iseq,
+                        opts, decodes, f0decodes, ndecodes,
+                        snr2, cb, ctx))
+                        s->ndupe_last++;
+                    continue;
+                }
+                lxdt = xdt;
+                lf0 = f0;
+                lsnr1 = snr1;
+            }
+            jpk0 = slot_jpk0(lxdt, opts->ntrperiod);
             if (!s->c00_ready) {
                 if (wsjtx_q65slot_ana64(iwave, npts, s->c00) !=
                     0)
                     return -1;
                 s->c00_ready = 1;
             }
-            slot_ap_passes(s, npts / 2, opts->ndepth, jpk0,
-                xdtc, f0c, apsym0, opts->qsoprogress,
-                opts->lapcqonly != 0, npassloop, &xdt1, &f1,
+            slot_ap_passes(s, npts / 2, ndepth, jpk0,
+                lxdt, lf0, apsym0, aph10, opts->qsoprogress,
+                opts->lapcqonly != 0, opts->ncontest,
+                npassloop, &xdt1, &f1,
                 snr2, dat4, &idec, &ibw_o, &irc_o, &idfb,
                 &idtb, &ndistb);
             if (cand_cb != NULL) {
@@ -492,7 +773,7 @@ static int slot_candidates(wsjtx_q65slot_t *s,
                 cand_cb(ctx, &rep);
             }
             if (idec >= 0) {
-                if (!slot_accept(s, dat4, xdt1, f1, snr1c,
+                if (!slot_accept(s, dat4, xdt1, f1, lsnr1,
                     opts->nutc, idec, nused, iavg, iseq, opts,
                     decodes, f0decodes, ndecodes, snr2, cb,
                     ctx))
@@ -513,10 +794,12 @@ int wsjtx_q65slot_decode(wsjtx_q65slot_t *s, const int16_t *iwave,
     int idec, ibw_win, iavg = 0, nused = 1;
     int ndecodes = 0;
     int apsym0[WSJTX_Q65AP_NAPSYM], aph10[10];
-    int ncw, npass012, npassloop, i;
+    int ncw, npass012, npassloop, ndepth, i;
+    int lagain_skip = 0;
     char decodes[100][WSJTX_Q65DECODE_MSG];
     char decoded[WSJTX_Q65DECODE_MSG];
     char mycall12[12], hiscall12[12];
+    char hi[13], gr[7];
     float f0decodes[100];
     float f0, xdt, snr1, snr2, dtdec = 0.0f, f0dec = 0.0f, baud;
 
@@ -535,12 +818,25 @@ int wsjtx_q65slot_decode(wsjtx_q65slot_t *s, const int16_t *iwave,
         return -1;
     if (opts->max_drift < 0 || opts->max_drift > 50)
         return -1;
+    if (opts->ncontest < -1 || opts->ncontest > 7)
+        return -1;
     if (opts->qsoprogress < 0 || opts->qsoprogress > 5)
         return -1;
+    ndepth = opts->ndepth;
+    if (opts->lagain)
+        ndepth |= 3;
+    if (opts->ncontest == 1)
+        slot_hist_load(s, opts->callers, opts->ncallers,
+            opts->hist_now);
+    else
+        s->ncallers = 0;
+    s->nqf_n = 0;
+    for (i = 0; i < 20; i++)
+        s->nqf[i] = 0;
     mode = 1 << opts->nsubmode;
     nsps = slot_nsps(opts->ntrperiod);
     baud = 12000.0f / (float)nsps;
-    wsjtx_q65slot_spread(mode, opts->ndepth, &ibwa, &ibwb,
+    wsjtx_q65slot_spread(mode, ndepth, &ibwa, &ibwb,
         &maxiters);
     iseq = wsjtx_q65slot_iseq(opts->nutc, opts->ntrperiod);
     if (!s->have_geom || opts->ntrperiod != s->g_period ||
@@ -587,19 +883,37 @@ int wsjtx_q65slot_decode(wsjtx_q65slot_t *s, const int16_t *iwave,
         opts->mycall != NULL ? opts->mycall : "");
     wsjtx_jt77code_set_dxcall(s->jc,
         opts->hiscall != NULL ? opts->hiscall : "");
+    for (i = 0; i < 12; i++)
+        hi[i] = ' ';
+    hi[12] = '\0';
+    for (i = 0; i < 12 && opts->hiscall != NULL &&
+        opts->hiscall[i] != '\0'; i++)
+        hi[i] = opts->hiscall[i];
+    for (i = 0; i < 6; i++)
+        gr[i] = ' ';
+    gr[6] = '\0';
+    for (i = 0; i < 6 && opts->hisgrid != NULL &&
+        opts->hisgrid[i] != '\0'; i++)
+        gr[i] = opts->hisgrid[i];
+    if (opts->lagain)
+        slot_hist_lookup(s, opts->nfqso, hi, gr);
     slot_call12(opts->mycall, mycall12);
-    slot_call12(opts->hiscall, hiscall12);
-    wsjtx_ft8ap_encode(s->jc, mycall12, hiscall12, 0, apsym0,
-        aph10);
+    slot_call12(hi, hiscall12);
+    wsjtx_ft8ap_encode(s->jc, mycall12, hiscall12,
+        opts->ncontest, apsym0, aph10);
     for (i = 0; i < WSJTX_Q65AP_NAPSYM; i++) {
         if (apsym0[i] == -1)
             apsym0[i] = 0;
     }
-    ncw = wsjtx_q65ap_set_list(s->jc, s->qc,
-        opts->mycall != NULL ? opts->mycall : "",
-        opts->hiscall != NULL ? opts->hiscall : "",
-        opts->hisgrid != NULL ? opts->hisgrid : "",
-        s->codewords);
+    if (opts->ncontest == 1)
+        ncw = wsjtx_q65ap_set_list2(s->jc, s->qc,
+            opts->mycall != NULL ? opts->mycall : "", hi, gr,
+            s->callers, s->ncallers, s->codewords);
+    else
+        ncw = wsjtx_q65ap_set_list(s->jc, s->qc,
+            opts->mycall != NULL ? opts->mycall : "", hi, gr,
+            s->codewords);
+    s->ncw = ncw;
     memset(dat4, 0, sizeof(dat4));
     memset(decoded, 0, sizeof(decoded));
     wsjtx_q65sync_symspec(s->sync, iwave, iseq, 1);
@@ -618,8 +932,8 @@ int wsjtx_q65slot_decode(wsjtx_q65slot_t *s, const int16_t *iwave,
         wsjtx_q65decode_extract(s->dec, s->sync,
             wsjtx_q65sync_ipk(s->sync),
             wsjtx_q65sync_jpk(s->sync), 0, iseq);
-        slot_q012(s, apsym0, npass012, dat4, decoded, &snr2,
-            &idec, &ibw_win);
+        slot_q012(s, apsym0, aph10, opts->ncontest, npass012,
+            dat4, decoded, &snr2, &idec, &ibw_win);
     }
     npassloop = opts->qsoprogress == 5 ? 3 : 2;
     if (opts->lapcqonly)
@@ -630,7 +944,8 @@ int wsjtx_q65slot_decode(wsjtx_q65slot_t *s, const int16_t *iwave,
     s->top_f0 = f0;
     s->top_xdt = xdt;
     s->top_snr1 = snr1;
-    if (idec < 0) {
+    lagain_skip = opts->lagain && opts->ncontest == 1;
+    if (idec < 0 && !lagain_skip) {
         float xdt1, f1;
         int jpk0 = slot_jpk0(xdt, opts->ntrperiod);
         int ibw_o, irc_o, idfb, idtb, ndistb;
@@ -638,8 +953,9 @@ int wsjtx_q65slot_decode(wsjtx_q65slot_t *s, const int16_t *iwave,
         if (wsjtx_q65slot_ana64(iwave, npts, s->c00) != 0)
             return -1;
         s->c00_ready = 1;
-        slot_ap_passes(s, npts / 2, opts->ndepth, jpk0, xdt,
-            f0, apsym0, opts->qsoprogress, opts->lapcqonly != 0,
+        slot_ap_passes(s, npts / 2, ndepth, jpk0, xdt,
+            f0, apsym0, aph10, opts->qsoprogress,
+            opts->lapcqonly != 0, opts->ncontest,
             npassloop, &xdt1, &f1, &snr2, dat4, &idec, &ibw_o,
             &irc_o, &idfb, &idtb, &ndistb);
         if (cand_cb != NULL) {
@@ -667,7 +983,7 @@ int wsjtx_q65slot_decode(wsjtx_q65slot_t *s, const int16_t *iwave,
             dtdec = xdt1;
             f0dec = f1;
         }
-    } else {
+    } else if (idec >= 0) {
         dtdec = xdt;
         f0dec = f0;
     }
@@ -675,11 +991,14 @@ int wsjtx_q65slot_decode(wsjtx_q65slot_t *s, const int16_t *iwave,
         snr1, opts->nutc, idec, nused, iavg, iseq, opts,
         decodes, f0decodes, &ndecodes, &snr2, cb, ctx))
         s->ndupe_last++;
-    if (idec < 0 && (opts->ndepth & 16) != 0 &&
-        wsjtx_q65sync_navg(s->sync, iseq) >= 2) {
+    if (idec < 0 && (lagain_skip ?
+        ((opts->ndepth & 16) != 0 &&
+        wsjtx_q65sync_navg(s->sync, iseq) >= 1) :
+        ((opts->ndepth & 16) != 0 &&
+        wsjtx_q65sync_navg(s->sync, iseq) >= 2))) {
         if (slot_averages(s, opts, iseq, mode, ncw, apsym0,
-            npass012, dat4, decoded, &snr2, &idec, &ibw_win,
-            &f0, &xdt, &snr1, &iavg) != 0)
+            aph10, npass012, dat4, decoded, &snr2, &idec,
+            &ibw_win, &f0, &xdt, &snr1, &iavg) != 0)
             return -1;
         if (idec >= 0) {
             dtdec = xdt;
@@ -714,17 +1033,18 @@ int wsjtx_q65slot_decode(wsjtx_q65slot_t *s, const int16_t *iwave,
     s->navg0 = 1000 * wsjtx_q65sync_navg(s->sync, 0) +
         wsjtx_q65sync_navg(s->sync, 1);
     s->iseq_last = iseq;
-    if (opts->single_decode)
+    if (opts->single_decode || opts->lagain)
         return 0;
     if (slot_candidates(s, iwave, npts, opts, baud, mode,
-        apsym0, npassloop, nused, iavg, iseq, dat4, decodes,
-        f0decodes, &ndecodes, &snr2, cb, cand_cb, ctx) != 0)
+        apsym0, aph10, ndepth, npassloop, npass012, ncw,
+        nused, iavg, iseq, dat4, decodes, f0decodes,
+        &ndecodes, &snr2, cb, cand_cb, ctx) != 0)
         return -1;
     if (iavg == 0 && (opts->ndepth & 16) != 0 &&
         wsjtx_q65sync_navg(s->sync, iseq) >= 2) {
         if (slot_averages(s, opts, iseq, mode, ncw, apsym0,
-            npass012, dat4, decoded, &snr2, &idec, &ibw_win,
-            &f0, &xdt, &snr1, &iavg) != 0)
+            aph10, npass012, dat4, decoded, &snr2, &idec,
+            &ibw_win, &f0, &xdt, &snr1, &iavg) != 0)
             return -1;
         if (idec >= 0) {
             dtdec = xdt;
@@ -739,10 +1059,43 @@ int wsjtx_q65slot_decode(wsjtx_q65slot_t *s, const int16_t *iwave,
         s->navg0 = 1000 * wsjtx_q65sync_navg(s->sync, 0) +
             wsjtx_q65sync_navg(s->sync, 1);
         if (slot_candidates(s, iwave, npts, opts, baud, mode,
-            apsym0, npassloop, nused, iavg, iseq, dat4,
-            decodes, f0decodes, &ndecodes, &snr2, cb, cand_cb,
-            ctx) != 0)
+            apsym0, aph10, ndepth, npassloop, npass012, ncw,
+            nused, iavg, iseq, dat4, decodes, f0decodes,
+            &ndecodes, &snr2, cb, cand_cb, ctx) != 0)
             return -1;
+    }
+    /* Contest 60A sync-frequency list: every candidate
+     * not already decoded at or near its frequency. Only
+     * this mode fills nqf; other paths leave it zeroed. */
+    if (!opts->lagain && opts->ncontest == 1 &&
+        opts->ntrperiod == 60 && opts->nsubmode == 0) {
+        const wsjtx_q65sync_cand_t *cands =
+            wsjtx_q65sync_cands(s->sync);
+        int nc = wsjtx_q65sync_ncand(s->sync);
+        float bw = baud * (float)mode * 65.0f;
+        int k = 0;
+
+        for (i = 0; i < 20; i++)
+            s->nqf[i] = 0;
+        for (i = 0; i < nc; i++) {
+            float f0c = cands[i].freq;
+            int j, skip = 0;
+
+            for (j = 0; j < ndecodes; j++) {
+                float fj = f0decodes[j];
+
+                if (f0c > fj - 5.0f &&
+                    f0c < fj + bw + 5.0f) {
+                    skip = 1;
+                    break;
+                }
+            }
+            if (skip)
+                continue;
+            s->nqf[k] = (int)roundf(f0c);
+            k++;
+        }
+        s->nqf_n = k;
     }
     return 0;
 }
@@ -802,4 +1155,30 @@ const wsjtx_q65sync_cand_t *wsjtx_q65slot_cands(
     const wsjtx_q65slot_t *s)
 {
     return wsjtx_q65sync_cands(s->sync);
+}
+
+int wsjtx_q65slot_ncallers(const wsjtx_q65slot_t *s)
+{
+    return s->ncallers;
+}
+
+const wsjtx_q65ap_caller_t *wsjtx_q65slot_callers(
+    const wsjtx_q65slot_t *s)
+{
+    return s->callers;
+}
+
+int wsjtx_q65slot_nqf_n(const wsjtx_q65slot_t *s)
+{
+    return s->nqf_n;
+}
+
+const int *wsjtx_q65slot_nqf(const wsjtx_q65slot_t *s)
+{
+    return s->nqf;
+}
+
+int wsjtx_q65slot_ncw(const wsjtx_q65slot_t *s)
+{
+    return s->ncw;
 }

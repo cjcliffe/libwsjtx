@@ -5,17 +5,18 @@
 
 #include <stdint.h>
 #include <wsjtx/complex.h>
+#include <wsjtx/q65ap.h>
 #include <wsjtx/q65decode.h>
 #include <wsjtx/q65sync.h>
 
 /** Q65 slot decode: sync and top decode with the full-AP
  *  list branch and the QSO-progress AP passes, the
  *  refinement fallback, the averaged decodes with the
- *  candidate re-run, the drift retry stage, and the
+ *  candidate re-run, the drift retry stage, the contest
+ *  list with history, the manual second decode, and the
  *  candidate loop with the frequency and dupe gates.
- *  Single-decode mode stops after the top decode.
- *  Contest handling stays out, as do history and file
- *  output. */
+ *  Single-decode mode stops after the top decode. File
+ *  output stays out; history passes through the caller. */
 
 /** Largest input span in samples, 300 s at 12 kHz. */
 #define WSJTX_Q65SLOT_NMAX 3600000
@@ -71,7 +72,12 @@ typedef void (*wsjtx_q65slot_cand_cb)(void *ctx,
  *  for blank. qsoprogress takes 0-5 for the QSO state;
  *  nonzero lapcqonly forces the CQ type and a single AP
  *  pass. clearave wipes the running averages. nonzero
- *  single_decode skips the candidate loop. */
+ *  single_decode skips the candidate loop. ncontest takes
+ *  -1 through 7 for the contest selection with 1 running
+ *  the contest list and history; callers with ncallers feed
+ *  the contest history and hist_now stamps it as unix
+ *  seconds with 0 keeping every entry. nonzero lagain runs
+ *  the manual second decode. */
 typedef struct {
     int ntrperiod;
     int nsubmode;
@@ -90,6 +96,11 @@ typedef struct {
     int qsoprogress;
     int lapcqonly;
     int single_decode;
+    int ncontest;
+    int lagain;
+    const wsjtx_q65ap_caller_t *callers;
+    int ncallers;
+    long hist_now;
 } wsjtx_q65slot_opts_t;
 
 /** Slot workspace. Holds the stage workspaces, the
@@ -155,5 +166,22 @@ float wsjtx_q65slot_top_snr1(const wsjtx_q65slot_t *s);
 int wsjtx_q65slot_ncand(const wsjtx_q65slot_t *s);
 const wsjtx_q65sync_cand_t *wsjtx_q65slot_cands(
     const wsjtx_q65slot_t *s);
+
+/** Contest history count and entries after the last
+ *  decode, empty unless it ran with ncontest 1. */
+int wsjtx_q65slot_ncallers(const wsjtx_q65slot_t *s);
+const wsjtx_q65ap_caller_t *wsjtx_q65slot_callers(
+    const wsjtx_q65slot_t *s);
+
+/** Contest sync-frequency count and list after the last
+ *  decode. Only a non-lagain Q65-60A contest decode fills
+ *  the list, with every candidate not already decoded at
+ *  or near its frequency; other decodes report zero
+ *  entries. The count ranges 0 to 20. */
+int wsjtx_q65slot_nqf_n(const wsjtx_q65slot_t *s);
+const int *wsjtx_q65slot_nqf(const wsjtx_q65slot_t *s);
+
+/** Full-AP list codeword count built by the last decode. */
+int wsjtx_q65slot_ncw(const wsjtx_q65slot_t *s);
 
 #endif

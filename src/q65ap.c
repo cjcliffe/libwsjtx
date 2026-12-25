@@ -17,6 +17,26 @@ static const int q65ap_mcq[29] = {
     0, 0, 0, 0, 0, 0, 1, 0, 0
 };
 
+static const int q65ap_mcqru[29] = {
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1,
+    1, 1, 1, 0, 0, 1, 1, 0, 0
+};
+
+static const int q65ap_mcqfd[29] = {
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0,
+    1, 0, 0, 1, 0, 0, 0, 1, 0
+};
+
+static const int q65ap_mcqtest[29] = {
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0, 0, 0, 1, 0, 1, 0, 1,
+    1, 1, 1, 1, 1, 0, 0, 1, 0
+};
+
+static const int q65ap_mcqww[29] = {
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0,
+    0, 1, 1, 0, 1, 1, 1, 1, 0
+};
+
 static const int q65ap_mrrr[19] = {
     0, 1, 1, 1, 1, 1, 1, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 0, 1
 };
@@ -29,9 +49,9 @@ static const int q65ap_mrr73[19] = {
     0, 1, 1, 1, 1, 1, 1, 0, 0, 1, 1, 1, 0, 1, 0, 1, 0, 0, 1
 };
 
-int wsjtx_q65ap_masks(int progress, int ipass, int lapcqonly,
-    const int apsym0[WSJTX_Q65AP_NAPSYM],
-    int apmask[WSJTX_Q65AP_NPACK],
+int wsjtx_q65ap_masks(int progress, int ipass, int ncontest,
+    int lapcqonly, const int apsym0[WSJTX_Q65AP_NAPSYM],
+    const int aph10[10], int apmask[WSJTX_Q65AP_NPACK],
     int apsymbols[WSJTX_Q65AP_NPACK])
 {
     int mask[WSJTX_Q65AP_NAP], sym[WSJTX_Q65AP_NAP];
@@ -50,50 +70,163 @@ int wsjtx_q65ap_masks(int progress, int ipass, int lapcqonly,
     iaptype = q65ap_naptypes[progress][ipass - 1];
     if (lapcqonly)
         iaptype = 1;
+    if (ncontest >= 6)
+        return iaptype;
     if (iaptype >= 2 && apsym0[0] > 1)
+        return iaptype;
+    if (ncontest == 7 && iaptype >= 2 && aph10[0] > 1)
         return iaptype;
     if (iaptype >= 3 && apsym0[29] > 1)
         return iaptype;
     if (iaptype == 1) {
+        const int *cq = NULL;
+        if (ncontest == 0 || ncontest == 7)
+            cq = q65ap_mcq;
+        else if (ncontest == 1 || ncontest == 2)
+            cq = q65ap_mcqtest;
+        else if (ncontest == 3)
+            cq = q65ap_mcqfd;
+        else if (ncontest == 4)
+            cq = q65ap_mcqru;
+        else if (ncontest == 5)
+            cq = q65ap_mcqww;
         for (i = 0; i < 29; i++) {
             mask[i] = 1;
-            sym[i] = q65ap_mcq[i];
+            if (cq != NULL)
+                sym[i] = cq[i];
         }
-    } else if (iaptype == 2) {
-        for (i = 0; i < 29; i++) {
-            mask[i] = 1;
-            sym[i] = apsym0[i];
-        }
-    } else if (iaptype == 3) {
-        for (i = 0; i < 58; i++) {
-            mask[i] = 1;
-            sym[i] = apsym0[i];
-        }
-    } else if (iaptype >= 4) {
-        const int *tail = q65ap_mrrr;
-        if (iaptype == 5)
-            tail = q65ap_m73;
-        else if (iaptype == 6)
-            tail = q65ap_mrr73;
-        for (i = 0; i < WSJTX_Q65AP_NAP; i++)
-            mask[i] = 1;
-        mask[71] = 0;
-        mask[72] = 0;
-        mask[73] = 0;
-        for (i = 0; i < 58; i++)
-            sym[i] = apsym0[i];
-        for (i = 0; i < 19; i++)
-            sym[58 + i] = tail[i];
-    }
-    if (iaptype >= 1 && iaptype <= 3) {
         mask[74] = 1;
         mask[75] = 1;
         mask[76] = 1;
         mask[77] = 1;
-        sym[74] = 0;
-        sym[75] = 0;
         sym[76] = 1;
-        sym[77] = 0;
+    } else if (iaptype == 2) {
+        if (ncontest == 0 || ncontest == 1 || ncontest == 5) {
+            for (i = 0; i < 29; i++) {
+                mask[i] = 1;
+                sym[i] = apsym0[i];
+            }
+            mask[74] = 1;
+            mask[75] = 1;
+            mask[76] = 1;
+            mask[77] = 1;
+            sym[76] = 1;
+        } else if (ncontest == 2) {
+            for (i = 0; i < 28; i++) {
+                mask[i] = 1;
+                sym[i] = apsym0[i];
+            }
+            mask[71] = 1;
+            mask[72] = 1;
+            mask[73] = 1;
+            sym[72] = 1;
+            mask[74] = 1;
+            mask[75] = 1;
+            mask[76] = 1;
+            mask[77] = 1;
+        } else if (ncontest == 3) {
+            for (i = 0; i < 28; i++) {
+                mask[i] = 1;
+                sym[i] = apsym0[i];
+            }
+            mask[74] = 1;
+            mask[75] = 1;
+            mask[76] = 1;
+            mask[77] = 1;
+        } else if (ncontest == 4) {
+            for (i = 0; i < 28; i++) {
+                mask[i + 1] = 1;
+                sym[i + 1] = apsym0[i];
+            }
+            mask[74] = 1;
+            mask[75] = 1;
+            mask[76] = 1;
+            mask[77] = 1;
+            sym[76] = 1;
+        } else if (ncontest == 7) {
+            for (i = 0; i < 28; i++) {
+                mask[i + 28] = 1;
+                sym[i + 28] = apsym0[i];
+            }
+            for (i = 0; i < 10; i++) {
+                mask[i + 56] = 1;
+                sym[i + 56] = aph10[i];
+            }
+            for (i = 71; i < 78; i++)
+                mask[i] = 1;
+            sym[73] = 1;
+        }
+    } else if (iaptype == 3) {
+        if (ncontest == 0 || ncontest == 1 || ncontest == 2 ||
+            ncontest == 5 || ncontest == 7) {
+            for (i = 0; i < 58; i++) {
+                mask[i] = 1;
+                sym[i] = apsym0[i];
+            }
+            mask[74] = 1;
+            mask[75] = 1;
+            mask[76] = 1;
+            mask[77] = 1;
+            sym[76] = 1;
+        } else if (ncontest == 3) {
+            for (i = 0; i < 28; i++) {
+                mask[i] = 1;
+                sym[i] = apsym0[i];
+            }
+            for (i = 0; i < 28; i++) {
+                mask[i + 28] = 1;
+                sym[i + 28] = apsym0[i + 29];
+            }
+            for (i = 71; i < 78; i++)
+                mask[i] = 1;
+        } else if (ncontest == 4) {
+            for (i = 0; i < 28; i++) {
+                mask[i + 1] = 1;
+                sym[i + 1] = apsym0[i];
+            }
+            for (i = 0; i < 28; i++) {
+                mask[i + 29] = 1;
+                sym[i + 29] = apsym0[i + 29];
+            }
+            mask[74] = 1;
+            mask[75] = 1;
+            mask[76] = 1;
+            mask[77] = 1;
+            sym[76] = 1;
+        }
+    } else if (iaptype >= 4) {
+        const int *tail = q65ap_mrrr;
+        if (iaptype == 5) {
+            if (ncontest == 7)
+                return iaptype;
+            tail = q65ap_m73;
+        } else if (iaptype == 6) {
+            tail = q65ap_mrr73;
+        }
+        if (ncontest <= 5 ||
+            (ncontest == 7 && iaptype == 6)) {
+            for (i = 0; i < WSJTX_Q65AP_NAP; i++)
+                mask[i] = 1;
+            mask[71] = 0;
+            mask[72] = 0;
+            mask[73] = 0;
+            for (i = 0; i < 58; i++)
+                sym[i] = apsym0[i];
+            for (i = 0; i < 19; i++)
+                sym[58 + i] = tail[i];
+        } else if (ncontest == 7 && iaptype == 4) {
+            for (i = 0; i < 28; i++) {
+                mask[i] = 1;
+                sym[i] = apsym0[i];
+            }
+            for (i = 0; i < 10; i++) {
+                mask[i + 56] = 1;
+                sym[i + 56] = aph10[i];
+            }
+            for (i = 71; i < 78; i++)
+                mask[i] = 1;
+            sym[73] = 1;
+        }
     }
     for (g = 0; g < WSJTX_Q65AP_NPACK; g++) {
         int mv = 0, sv = 0;
@@ -163,6 +296,16 @@ static int q65ap_stdcall(const char *call, int n)
         npdig >= iarea - 1 || nslet > 3)
         return 0;
     return 1;
+}
+
+static int q65ap_isgrid4(const char *g)
+{
+    return g[0] >= 'A' && g[0] <= 'R' &&
+        g[1] >= 'A' && g[1] <= 'R' &&
+        g[2] >= '0' && g[2] <= '9' &&
+        g[3] >= '0' && g[3] <= '9' &&
+        !(g[0] == 'R' && g[1] == 'R' && g[2] == '7' &&
+        g[3] == '3');
 }
 
 static int q65ap_assemble(const char *my, int n_my, const char *hi,
@@ -299,4 +442,142 @@ int wsjtx_q65ap_set_list(wsjtx_jt77code_t *c, wsjtx_q65code_t *q,
         }
     }
     return WSJTX_Q65AP_MAXCW;
+}
+
+int wsjtx_q65ap_set_list2(wsjtx_jt77code_t *c, wsjtx_q65code_t *q,
+    const char *mycall, const char *hiscall, const char *hisgrid,
+    const wsjtx_q65ap_caller_t *callers, int ncallers,
+    int codewords[WSJTX_Q65AP_MAXCW][WSJTX_Q65AP_CWLEN])
+{
+    char my[12], hi[12], grid[6];
+    char c6[6], g4[4];
+    char msg[38];
+    int n_my, n_hi, his_std;
+    int i, j, jmax, n;
+
+    for (i = 0; i < 12; i++) {
+        my[i] = ' ';
+        hi[i] = ' ';
+    }
+    for (i = 0; i < 12 && mycall[i] != '\0'; i++)
+        my[i] = mycall[i];
+    for (i = 0; i < 12 && hiscall[i] != '\0'; i++)
+        hi[i] = hiscall[i];
+    for (i = 0; i < 6; i++)
+        grid[i] = ' ';
+    for (i = 0; i < 6 && hisgrid[i] != '\0'; i++)
+        grid[i] = hisgrid[i];
+    n_my = q65ap_trim(my, 12);
+    n_hi = q65ap_trim(hi, 12);
+    his_std = q65ap_stdcall(hi, n_hi);
+    if (ncallers < 0)
+        ncallers = 0;
+    if (ncallers > WSJTX_Q65AP_MAXCALLERS)
+        ncallers = WSJTX_Q65AP_MAXCALLERS;
+    jmax = ncallers;
+    if (his_std && q65ap_isgrid4(grid)) {
+        jmax = ncallers + 1;
+        if (jmax > WSJTX_Q65AP_MAXCALLERS)
+            jmax = WSJTX_Q65AP_MAXCALLERS;
+        for (j = 0; j < ncallers; j++) {
+            char c6j[6];
+            int k, same = 1;
+            for (k = 0; k < 6; k++)
+                c6j[k] = ' ';
+            for (k = 0; k < 6 && callers[j].call[k] != '\0';
+                k++)
+                c6j[k] = callers[j].call[k];
+            for (k = 0; k < 6; k++) {
+                if (c6j[k] != hi[k]) {
+                    same = 0;
+                    break;
+                }
+            }
+            if (same) {
+                jmax = ncallers;
+                break;
+            }
+        }
+    }
+    for (j = 0; j < WSJTX_Q65AP_CWLEN; j++)
+        codewords[0][j] = 0;
+    i = 1;
+    for (j = 1; j <= jmax; j++) {
+        int n_c6, k, t;
+        if (j == ncallers + 1) {
+            for (k = 0; k < 6; k++)
+                c6[k] = hi[k];
+            for (k = 0; k < 4; k++)
+                g4[k] = grid[k];
+        } else {
+            for (k = 0; k < 6; k++)
+                c6[k] = ' ';
+            for (k = 0; k < 6 && callers[j - 1].call[k] != '\0';
+                k++)
+                c6[k] = callers[j - 1].call[k];
+            for (k = 0; k < 4; k++)
+                g4[k] = ' ';
+            for (k = 0; k < 4 && callers[j - 1].grid[k] != '\0';
+                k++)
+                g4[k] = callers[j - 1].grid[k];
+        }
+        n_c6 = q65ap_trim(c6, 6);
+        for (k = 1; k <= 5; k++) {
+            char c77[77];
+            int tones[85];
+            int i3 = -1, n3 = -1;
+            int m, p, ng15;
+            t = 0;
+            for (m = 0; m < n_my; m++)
+                msg[t++] = my[m];
+            msg[t++] = ' ';
+            for (m = 0; m < n_c6; m++)
+                msg[t++] = c6[m];
+            for (m = t; m < 37; m++)
+                msg[m] = ' ';
+            msg[37] = '\0';
+            t = q65ap_trim(msg, 37);
+            if (k == 1) {
+                for (m = 0; m < 4; m++)
+                    msg[t + 1 + m] = g4[m];
+            } else if (k == 2) {
+                msg[t + 1] = 'R';
+                msg[t + 2] = ' ';
+                for (m = 0; m < 4; m++)
+                    msg[t + 3 + m] = g4[m];
+            } else if (k == 3) {
+                msg[t + 1] = 'R';
+                msg[t + 2] = 'R';
+                msg[t + 3] = 'R';
+            } else if (k == 4) {
+                msg[t + 1] = 'R';
+                msg[t + 2] = 'R';
+                msg[t + 3] = '7';
+                msg[t + 4] = '3';
+            } else {
+                msg[t + 1] = '7';
+                msg[t + 2] = '3';
+            }
+            wsjtx_jt77code_pack77(c, msg, &i3, &n3, c77);
+            ng15 = 0;
+            for (m = 59; m < 74; m++)
+                ng15 = ng15 * 2 + (c77[m] == '1');
+            if (ng15 == 32373) {
+                for (m = 0; m < 15; m++)
+                    c77[59 + m] = q65ap_rr73[m];
+            }
+            wsjtx_q65code_encode(q, c77, tones, NULL, NULL);
+            i++;
+            p = 0;
+            n = 0;
+            for (m = 0; m < 85; m++) {
+                if (n < 22 && m == q65ap_isync[n]) {
+                    n++;
+                    continue;
+                }
+                codewords[i - 1][p++] = tones[m] - 1;
+            }
+        }
+    }
+    return i;
 }
