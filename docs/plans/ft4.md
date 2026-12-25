@@ -10,37 +10,39 @@ sync blocks, and slot driver are new.
 
 ## Units
 
-0. Oracle and synth. Build the upstream FT4 sources with
-   gfortran outside the product build for truth. Port the
-   modulator to the C test synth so vectors regenerate
-   procedurally; noise only, no fading models for round
-   one. The pulse shape, full-symbol ramps, and sample
-   placement differ from FT8 and need their own vectors.
-1. Message codec. Port the tone assembly: Gray-mapped
-   data symbols interleaved with four Costas sync blocks
-   plus ramp symbols, and the 77-bit entry used after a
-   decode for subtraction. Verification compares tones
-   against the oracle exactly over the standard message
-   battery.
-2. Sync search. Port the symbol spectra, baseline, and
-   candidate picker, then the downsampled Costas
-   correlation with its two-stage time/frequency
+0. Oracle and synth. Done: the upstream FT4 sources
+   build with gfortran outside the product build for truth.
+   The modulator is ported to the C test synth so vectors
+   regenerate procedurally; noise only, no fading models.
+   The pulse shape, full-symbol ramps, and sample placement
+   differ from FT8 and carry their own vectors.
+1. Message codec. Done in `ft4code`: the tone assembly
+   with Gray-mapped data symbols interleaved with four
+   Costas sync blocks plus ramp symbols, and the 77-bit
+   entry used after a decode for subtraction. Verification
+   compares tones against the oracle exactly over the
+   standard message battery.
+2. Sync search. Done in `ft4sync`: the symbol spectra,
+   baseline, and candidate picker, then the downsampled
+   Costas correlation with its two-stage time/frequency
    refinement. Verification compares spectra, baseline,
-   candidates, and refinement peaks against oracle
-   vectors, including silence and dual-signal cases.
-3. Demodulation. Port the per-candidate front end:
-   downsample, sync quality gates, symbol spectra,
-   coherent bit metrics at three depths, LLR assembly,
-   decode passes with a-priori support through the
-   shared (174,91) core, message validation, and SNR.
-   Verification compares LLRs, pass histories,
-   messages, and SNR against oracle vectors.
-4. Slot driver. Port the a-priori setup, subtraction,
-   and the multi-pass disk slot loop with acceptance
-   gates, then add the `ft4decode` WAV tool.
-   Verification runs single, weak, mixed, dupe, AP,
-   and contest inputs through a slot oracle comparing
-   per-candidate outputs and callback rows.
+   candidates, and refinement peaks against oracle vectors,
+   including silence and dual-signal cases.
+3. Demodulation. Done in `ft4demod`: the per-candidate
+   front end with downsample, sync quality gates, symbol
+   spectra, coherent bit metrics at three depths, LLR
+   assembly, decode passes with a-priori support through
+   the shared (174,91) core, message validation, and SNR.
+   Verification compares LLRs, pass histories, messages,
+   and SNR against oracle vectors.
+4. Slot driver. Done in `ft4ap`, `ft4sub`, and `ft4slot`:
+   the a-priori setup, subtraction, and the multi-pass
+   disk slot loop with acceptance gates, plus the
+   `ft4decode` WAV tool. Verification runs single, weak,
+   mixed, dupe, AP, and contest inputs through a slot
+   oracle comparing per-candidate outputs and callback
+   rows; weak ghosts failing on both sides past the first
+   pass leave their noise refinement peaks unpinned.
 
 ## Shared Code
 

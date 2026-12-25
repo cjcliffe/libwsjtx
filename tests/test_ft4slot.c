@@ -254,6 +254,7 @@ int main(void)
         for (i = 0; i < w->ncand; i++) {
             const ft4slot_cand_t *want = &w->cand[i];
             int m = -1;
+            int skip_peak;
             int j;
 
             for (j = 0; j < cap.ncand; j++) {
@@ -274,12 +275,15 @@ int main(void)
                 }
                 continue;
             }
-            /* Later passes run on subtracted data where the
-             * two subtractors leave 1-ulp residuals; ghost
-             * gates there flip on noise, so only the match
-             * itself is pinned. Decode rows stay strict. */
-            if (want->pass >= 2)
-                continue;
+            /* Later passes run on subtracted data where
+             * the FFT backends leave rounding residuals; a
+             * weak ghost that fails on both sides refines to
+             * noise peaks, so only its sync pins and the
+             * peak details stay unpinned. Decode rows stay
+             * strict. */
+            skip_peak = want->pass >= 2 &&
+                want->sync < SYNC_FLOOR &&
+                want->nbad == 1 && cap.cand[m].nbad == 1;
             {
                 float d =
                     fabsf(cap.cand[m].sync - want->sync);
@@ -291,6 +295,8 @@ int main(void)
                 v, want->pass, want->icand);
             check(tag, closetol(cap.cand[m].sync, want->sync,
                 SP_ABS, SP_REL));
+            if (skip_peak)
+                continue;
             {
                 float d = fabsf(cap.cand[m].f1r - want->f1r);
 

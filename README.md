@@ -43,6 +43,15 @@ Live early stages, the a7 hint table, and timestamp
 bailouts stay out. Try `tools/ft8decode <file.wav>` on an
 FT8 recording.
 
+### FT4
+
+Full slots decode end to end: message codec, sync search,
+per-candidate demodulation through the shared LDPC core,
+a-priori setup, subtraction, and slot orchestration
+(`ft4code`, `ft4sync`, `ft4demod`, `ft4ap`, `ft4sub`,
+`ft4slot`). Fox and hound operation stays out. Try
+`tools/ft4decode <file.wav>` on an FT4 recording.
+
 ## Layout
 
 - `include/wsjtx/` — public C headers, one per module
