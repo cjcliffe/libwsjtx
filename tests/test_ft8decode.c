@@ -7,19 +7,6 @@
 
 static int fails = 0;
 
-#ifdef _MSC_VER
-/* Case 23 runs BP for the full 30 iterations, amplifying
- * proven 1ulp UCRT-vs-glibc tanhf differences into two
- * late hard-decision flips (iters 26 and 30). Decisions
- * are unaffected. Both tails stay pinned; if a CRT update
- * moves them, the failure names the exact iter. */
-static const int traj23_msvc_ncheck[31] = {
-    21, 9, 12, 12, 7, 13, 17, 20, 17, 11, 17, 19, 17, 18,
-    32, 27, 14, 9, 10, 18, 24, 11, 13, 10, 8, 18, 28, 19,
-    16, 13, 10
-};
-#endif
-
 static void check(const char *name, int ok)
 {
     if (!ok) {
@@ -145,16 +132,28 @@ int main(void)
         check(tag, wsjtx_ft8decode_traj_len(fd) == w->ntraj);
         ok = 1;
         for (i = 0; i < w->ntraj; i++) {
+            int gotcheck = wsjtx_ft8decode_traj_ncheck(fd, i);
             int wantcheck = w->traj_ncheck[i];
+            int bad = 0;
 
-#ifdef _MSC_VER
-            if (v == 23)
-                wantcheck = traj23_msvc_ncheck[i];
-#endif
-            if (wsjtx_ft8decode_traj_ncheck(fd, i) != wantcheck) {
+            /* Case 23 runs BP for the full 30 iterations,
+             * amplifying proven 1ulp tanhf differences
+             * across libms (three tails observed) into late
+             * hard-decision flips. Iters 0-25 agree on all
+             * three and stay exact, keeping the sensitivity
+             * that caught a systematic platanh shift at
+             * iter 21; iters 26-30 carry a band at twice
+             * the maximum observed cross-libm deviation. */
+            if (v == 23 && i > 25) {
+                if (gotcheck < wantcheck - 6 ||
+                    gotcheck > wantcheck + 6)
+                    bad = 1;
+            } else if (gotcheck != wantcheck) {
+                bad = 1;
+            }
+            if (bad) {
                 printf("traj %d iter %d: got %d want %d\n", v,
-                    i, wsjtx_ft8decode_traj_ncheck(fd, i),
-                    wantcheck);
+                    i, gotcheck, wantcheck);
                 ok = 0;
             }
             if (wsjtx_ft8decode_traj_ncnt(fd, i) != w->traj_ncnt[i])
