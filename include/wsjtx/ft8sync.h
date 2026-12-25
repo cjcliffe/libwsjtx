@@ -44,6 +44,11 @@ int wsjtx_ft8sync_setup(wsjtx_ft8sync_t *s, int nfa, int nfb,
 void wsjtx_ft8sync_symspec(wsjtx_ft8sync_t *s,
     const int16_t *iwave);
 
+/** Float-input spectra for subtracted buffers. Needs
+ *  setup. Matches symspec when dd holds whole samples. */
+void wsjtx_ft8sync_symspec_f(wsjtx_ft8sync_t *s,
+    const float *dd);
+
 /** Correlate the Costas sync symbols and pick candidates.
  *  Needs spectra from symspec. */
 void wsjtx_ft8sync_search(wsjtx_ft8sync_t *s);

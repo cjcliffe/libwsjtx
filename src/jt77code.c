@@ -211,8 +211,39 @@ static void jt77_hash22(wsjtx_jt77code_t *c, int n22, char c13[13])
     }
 }
 
-static void jt77_save_hash_call(wsjtx_jt77code_t *c, const char *c13,
-    int *n10, int *n12, int *n22)
+int wsjtx_jt77code_is_standard_call(const char callsign12[12])
+{
+    int n = jt77_trim_len(callsign12, 12);
+    int i, iarea, npdig, nplet, nslet;
+
+    iarea = 1;
+    for (i = n; i >= 2; i--) {
+        if (callsign12[i - 1] >= '0' && callsign12[i - 1] <= '9') {
+            iarea = i;
+            break;
+        }
+    }
+    npdig = 0;
+    nplet = 0;
+    for (i = 1; i <= iarea - 1; i++) {
+        if (callsign12[i - 1] >= '0' && callsign12[i - 1] <= '9')
+            npdig++;
+        if (callsign12[i - 1] >= 'A' && callsign12[i - 1] <= 'Z')
+            nplet++;
+    }
+    nslet = 0;
+    for (i = iarea + 1; i <= n; i++) {
+        if (callsign12[i - 1] >= 'A' && callsign12[i - 1] <= 'Z')
+            nslet++;
+    }
+    if (iarea < 2 || iarea > 3 || nplet == 0 ||
+        npdig >= iarea - 1 || nslet > 3)
+        return 0;
+    return 1;
+}
+
+void wsjtx_jt77code_save_hash_call(wsjtx_jt77code_t *c,
+    const char c13[13], int *n10, int *n12, int *n22)
 {
     char cw[13];
     int i, found;
@@ -408,7 +439,7 @@ int wsjtx_jt77code_pack28(wsjtx_jt77code_t *c, const char c13in[13])
         char cw[13];
         int i2;
 
-        jt77_save_hash_call(c, c13, &n10, &n12, &n22);
+        wsjtx_jt77code_save_hash_call(c, c13, &n10, &n12, &n22);
         memcpy(cw, c13, 13);
         i2 = jt77_index(cw, 13, '>');
         n = i2 > 0 ? i2 - 2 : 11;
@@ -441,7 +472,7 @@ int wsjtx_jt77code_pack28(wsjtx_jt77code_t *c, const char c13in[13])
     }
     if (iarea < 2 || iarea > 3 || nplet == 0 ||
         npdig >= iarea - 1 || nslet > 3) {
-        jt77_save_hash_call(c, c13, &n10, &n12, &n22);
+        wsjtx_jt77code_save_hash_call(c, c13, &n10, &n12, &n22);
         n22 = jt77_ihashcall(c13, 22);
         n28 = 2063592 + n22;
         goto done;
@@ -450,7 +481,7 @@ int wsjtx_jt77code_pack28(wsjtx_jt77code_t *c, const char c13in[13])
         char callsign[6];
         int i1, i2, i3, i4, i5, i6;
 
-        jt77_save_hash_call(c, c13, &n10, &n12, &n22);
+        wsjtx_jt77code_save_hash_call(c, c13, &n10, &n12, &n22);
         if (iarea == 2) {
             callsign[0] = ' ';
             memcpy(callsign + 1, c13, 5);
@@ -890,7 +921,7 @@ static void jt77_pack77_01(wsjtx_jt77code_t *c, int nwords,
     *n3 = 1;
     c->n28a = wsjtx_jt77code_pack28(c, w[0]);
     c->n28b = wsjtx_jt77code_pack28(c, w[2]);
-    jt77_save_hash_call(c, w[3], &n10, &n12, &n22);
+    wsjtx_jt77code_save_hash_call(c, w[3], &n10, &n12, &n22);
     i2 = jt77_index(w[3], 13, '>');
     memset(c13, ' ', 13);
     if (i2 > 2)
@@ -1374,11 +1405,11 @@ static void jt77_pack77_4(wsjtx_jt77code_t *c, int nwords,
 
             memcpy(c11 + 11 - m, call2, (size_t)m);
         }
-        jt77_save_hash_call(c, w[1], &n10, &n12, &n22);
+        wsjtx_jt77code_save_hash_call(c, w[1], &n10, &n12, &n22);
     } else if (w[0][0] == '<') {
         iflip = 0;
         *i3 = 4;
-        jt77_save_hash_call(c, w[0], &n10, &n12, &n22);
+        wsjtx_jt77code_save_hash_call(c, w[0], &n10, &n12, &n22);
         memset(c11, ' ', 11);
         {
             int m = jt77_trim_len(call2, 11) > 11 ? 11 :
@@ -1389,7 +1420,7 @@ static void jt77_pack77_4(wsjtx_jt77code_t *c, int nwords,
     } else if (w[1][0] == '<') {
         iflip = 1;
         *i3 = 4;
-        jt77_save_hash_call(c, w[1], &n10, &n12, &n22);
+        wsjtx_jt77code_save_hash_call(c, w[1], &n10, &n12, &n22);
         memset(c11, ' ', 11);
         {
             int m = jt77_trim_len(call1, 11) > 11 ? 11 :
@@ -1447,13 +1478,13 @@ static void jt77_pack77_5(wsjtx_jt77code_t *c, int nwords,
         return;
     *i3 = 5;
     *n3 = 0;
-    jt77_save_hash_call(c, w[0], &n10, &n12, &n22);
+    wsjtx_jt77code_save_hash_call(c, w[0], &n10, &n12, &n22);
     i2 = jt77_index(w[0], 13, '>');
     memset(c13, ' ', 13);
     if (i2 > 2)
         memcpy(c13, w[0] + 1, (size_t)(i2 - 2));
     n12 = jt77_ihashcall(c13, 12);
-    jt77_save_hash_call(c, w[1], &n10a, &n12a, &n22);
+    wsjtx_jt77code_save_hash_call(c, w[1], &n10a, &n12a, &n22);
     i2 = jt77_index(w[1], 13, '>');
     memset(c13, ' ', 13);
     if (i2 > 2)
@@ -1514,7 +1545,7 @@ int wsjtx_jt77code_unpack77(wsjtx_jt77code_t *c, const char c77[77],
         if (jt77_trim_len(c->mycall13, 13) > 2) {
             c->mycall13_set = 1;
             memcpy(c->mycall13_0, c->mycall13, 13);
-            jt77_save_hash_call(c, c->mycall13, &c->hashmy10,
+            wsjtx_jt77code_save_hash_call(c, c->mycall13, &c->hashmy10,
                 &c->hashmy12, &c->hashmy22);
         } else {
             c->mycall13_set = 0;
@@ -1524,7 +1555,7 @@ int wsjtx_jt77code_unpack77(wsjtx_jt77code_t *c, const char c77[77],
         if (jt77_trim_len(c->dxcall13, 13) > 2) {
             c->dxcall13_set = 1;
             memcpy(c->dxcall13_0, c->dxcall13, 13);
-            jt77_save_hash_call(c, c->dxcall13, &c->hashdx10,
+            wsjtx_jt77code_save_hash_call(c, c->dxcall13, &c->hashdx10,
                 &c->hashdx12, &c->hashdx22);
         } else {
             c->dxcall13_set = 0;
@@ -1745,7 +1776,7 @@ int wsjtx_jt77code_unpack77(wsjtx_jt77code_t *c, const char c77[77],
             if (ok) {
                 int d10, d12, d22;
 
-                jt77_save_hash_call(c, call1, &d10, &d12, &d22);
+                wsjtx_jt77code_save_hash_call(c, call1, &d10, &d12, &d22);
             }
         } else if (itype == 2) {
             static const char *a2 =
@@ -1821,7 +1852,7 @@ int wsjtx_jt77code_unpack77(wsjtx_jt77code_t *c, const char c77[77],
                     q = jt77_emit(call1a, q, "/", 1);
                     q = jt77_emit(call1a, q, call1, t1 > 13 - q ?
                         13 - q : t1);
-                    jt77_save_hash_call(c, call1a, &d10, &d12, &d22);
+                    wsjtx_jt77code_save_hash_call(c, call1a, &d10, &d12, &d22);
                 }
             } else {
                 npfx = npfx - 46656;
@@ -1882,7 +1913,7 @@ int wsjtx_jt77code_unpack77(wsjtx_jt77code_t *c, const char c77[77],
                                 fl);
                         }
                     }
-                    jt77_save_hash_call(c, call1a, &d10, &d12, &d22);
+                    wsjtx_jt77code_save_hash_call(c, call1a, &d10, &d12, &d22);
                 }
             }
         } else if (itype == 3) {
@@ -1962,7 +1993,7 @@ int wsjtx_jt77code_unpack77(wsjtx_jt77code_t *c, const char c77[77],
                 int d10, d12, d22;
 
                 jt77_add_recent(c, call2);
-                jt77_save_hash_call(c, call2, &d10, &d12, &d22);
+                wsjtx_jt77code_save_hash_call(c, call2, &d10, &d12, &d22);
             }
         }
         t1 = jt77_trim_len(call1, 13);
@@ -2137,7 +2168,7 @@ int wsjtx_jt77code_unpack77(wsjtx_jt77code_t *c, const char c77[77],
                 memset(call2, ' ', 13);
                 memcpy(call2, c11 + k, (size_t)(11 - k));
                 jt77_add_recent(c, call2);
-                jt77_save_hash_call(c, call2, &d10, &d12, &d22);
+                wsjtx_jt77code_save_hash_call(c, call2, &d10, &d12, &d22);
                 if (nrx == 1 && c->dxcall13_set && c->mycall13_set &&
                     memcmp(call2, c->dxcall13, 13) == 0 &&
                     n12 == c->hashmy12)

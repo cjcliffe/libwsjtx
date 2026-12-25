@@ -126,6 +126,62 @@ int main(void)
         }
         wsjtx_jt77code_free(c);
     }
+    {
+        static const struct {
+            const char *call;
+            int std;
+            int n10, n12, n22;
+        } rows[] = {
+            { "K1ABC", 1, 712, 2851, 2920267 },
+            { "W2XYZ", 1, 562, 2248, 2302009 },
+            { "KA1ABC", 1, 180, 723, 740896 },
+            { "K1ABC/P", 0, 320, 1282, 1312907 },
+            { "W9XYZ/MM", 0, 566, 2267, 2321819 },
+            { "AB", 0, -11, -11, -11 },
+            { "A", 0, -11, -11, -11 },
+            { "", 0, -11, -11, -11 },
+            { "K1A", 1, 505, 2020, 2069295 },
+            { "12ABC", 0, 435, 1743, 1785451 },
+            { "ABCDE", 0, 190, 762, 780920 },
+            { "K12ABCDEF", 0, 541, 2167, 2219127 },
+            { "K1ABCD", 0, 538, 2154, 2205960 },
+            { "<K1ABC>", 1, 712, 2851, 2920267 },
+            { "<...>", 0, -11, -11, -11 },
+            { "3DA0AG", 0, 1012, 4048, 4145461 },
+            { "VP8ABC", 1, 510, 2042, 2091852 },
+            { "K1", 1, -11, -11, -11 },
+            { "1ABC", 0, 706, 2824, 2892685 },
+            { "AB1CDEFG", 0, 62, 250, 256617 },
+            { "KH1/KH7Z", 0, 201, 806, 825805 },
+            { "VE3ABC/R", 0, 117, 470, 481967 },
+            { "K1ABC/P/Q", 0, 325, 1303, 1335046 },
+            { "WA9XYZ", 1, 774, 3096, 3171247 },
+        };
+        wsjtx_jt77code_t *c = wsjtx_jt77code_alloc();
+        char label[128];
+        int k;
+
+        for (k = 0; k < 24; k++) {
+            char c12[12], c13[13];
+            int n10 = -11, n12 = -11, n22 = -11;
+
+            memset(c12, ' ', sizeof(c12));
+            memcpy(c12, rows[k].call, strlen(rows[k].call));
+            memset(c13, ' ', sizeof(c13));
+            memcpy(c13, rows[k].call, strlen(rows[k].call));
+            snprintf(label, sizeof(label), "stdhash[%d] std", k);
+            check(label,
+                wsjtx_jt77code_is_standard_call(c12) ==
+                rows[k].std);
+            wsjtx_jt77code_save_hash_call(c, c13, &n10, &n12,
+                &n22);
+            snprintf(label, sizeof(label), "stdhash[%d] hash", k);
+            check(label,
+                n10 == rows[k].n10 && n12 == rows[k].n12 &&
+                n22 == rows[k].n22);
+        }
+        wsjtx_jt77code_free(c);
+    }
     if (fails == 0)
         printf("jt77code: all ok\n");
     return fails != 0;

@@ -17,3 +17,12 @@ Developer utilities, built with the tests:
   `-m mycall`, and `-h hiscall`. Prints nutc, sync SNR,
   integer SNR, time offset, frequency, dB SNR, message,
   and decode flag per row.
+- `ft8decode <file.wav>` — decodes one FT8 slot from a WAV
+  file, resampling to 12 kHz as needed; longer input
+  decodes the first 15 s. Accepts `-d depth` (1-3),
+  `-f fqso`, `-x nftx`, `-r fa,fb`, `-e emedelay`,
+  `-m mycall`, `-h hiscall`, `-C contest`, `-Q qso`,
+  `-A` (a-priori), `-c` (AP CQ-only), `-w apwid`, and
+  `-n` (narrow around fqso). Prints sync, integer SNR,
+  time offset, frequency, message, AP type, and quality
+  per row.

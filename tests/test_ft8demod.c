@@ -48,7 +48,7 @@ static void render_stim(wsjtx_jt77code_t *jc, wsjtx_ft8code_t *fc,
     if (s->kind == 2) {
         memset(pcm, 0, 180000 * sizeof(*pcm));
     } else if (s->kind == 1) {
-        wsjtx_synth_noise(s->seed, pcm);
+        wsjtx_synth_noisen(s->seed, pcm, 180000);
     } else {
         char c77[77];
         int tones[79];
@@ -110,7 +110,7 @@ int main(void)
             itone[i] = -7;
         wsjtx_ft8demod_decode(fd, dd0[w->stim], 1, w->nqso,
             w->nfqso, w->nftx, w->ndepth, w->nzh, w->lapon,
-            w->lapcq, w->napwid, w->nagain, w->ncontest,
+            w->lapcq, w->napwid, 0, w->nagain, w->ncontest,
             w->mycall, w->hiscall, &f1, &xdt, w->xbase,
             w->apsym, w->aph10, &nhard, &dmin, &nbadcrc,
             &ipass, &iaptype, msg37, &xsnr, itone);
@@ -370,12 +370,12 @@ int main(void)
         f1a = f1b = ft8demod_vec[0].f1g;
         xdta = xdtb = ft8demod_vec[0].xdtg;
         wsjtx_ft8demod_decode(fd, dd0[ft8demod_vec[0].stim], 1,
-            0, 1000, 1000, 3, 50, 0, 0, 20, 0, 0, "K1ABC",
+            0, 1000, 1000, 3, 50, 0, 0, 20, 0, 0, 0, "K1ABC",
             "W2XYZ", &f1a, &xdta, 1.0e7, ft8demod_vec[0].apsym,
             ft8demod_vec[0].aph10, &nha, &dna, &nba, &ipa,
             &iaa, ma, &xsa, ta);
         wsjtx_ft8demod_decode(fd, dd0[ft8demod_vec[0].stim], 0,
-            0, 1000, 1000, 3, 50, 0, 0, 20, 0, 0, "K1ABC",
+            0, 1000, 1000, 3, 50, 0, 0, 20, 0, 0, 0, "K1ABC",
             "W2XYZ", &f1b, &xdtb, 1.0e7, ft8demod_vec[0].apsym,
             ft8demod_vec[0].aph10, &nhb, &dnb, &nbb, &ipb,
             &iab, mb, &xsb, tb);
@@ -385,6 +385,41 @@ int main(void)
             iaa == iab && memcmp(ma, mb, 37) == 0 &&
             xsa == xsb && memcmp(ta, tb, sizeof(ta)) == 0);
         wsjtx_ft8demod_free(fd);
+    }
+    {
+        static const int qso[4] = { -1, 0, 9, 5 };
+        float f1q[4], xdtq[4], dnq[4], xsq[4];
+        int nhq[4], nbq[4], ipq[4], iaq[4];
+        char mq[4][37];
+        int tq[4][79], k;
+
+        for (k = 0; k < 4; k++) {
+            wsjtx_ft8demod_t *fd = wsjtx_ft8demod_alloc();
+
+            f1q[k] = ft8demod_vec[0].f1g;
+            xdtq[k] = ft8demod_vec[0].xdtg;
+            wsjtx_ft8demod_decode(fd, dd0[ft8demod_vec[0].stim],
+                1, qso[k], 1000, 1000, 3, 50, 0, 0, 20, 0, 0,
+                0, "K1ABC", "W2XYZ", &f1q[k], &xdtq[k], 1.0e7,
+                ft8demod_vec[0].apsym, ft8demod_vec[0].aph10,
+                &nhq[k], &dnq[k], &nbq[k], &ipq[k], &iaq[k],
+                mq[k], &xsq[k], tq[k]);
+            wsjtx_ft8demod_free(fd);
+        }
+        check("nqso-clamp-lo",
+            f1q[0] == f1q[1] && xdtq[0] == xdtq[1] &&
+            nhq[0] == nhq[1] && dnq[0] == dnq[1] &&
+            nbq[0] == nbq[1] && ipq[0] == ipq[1] &&
+            iaq[0] == iaq[1] && memcmp(mq[0], mq[1], 37) == 0 &&
+            xsq[0] == xsq[1] &&
+            memcmp(tq[0], tq[1], sizeof(tq[0])) == 0);
+        check("nqso-clamp-hi",
+            f1q[2] == f1q[3] && xdtq[2] == xdtq[3] &&
+            nhq[2] == nhq[3] && dnq[2] == dnq[3] &&
+            nbq[2] == nbq[3] && ipq[2] == ipq[3] &&
+            iaq[2] == iaq[3] && memcmp(mq[2], mq[3], 37) == 0 &&
+            xsq[2] == xsq[3] &&
+            memcmp(tq[2], tq[3], sizeof(tq[2])) == 0);
     }
     printf("dev: llr=%.3g dmin=%.3g xsnr=%.3g snr=%.3g\n",
         dev_llr, dev_dmin, dev_xsnr, dev_snr);

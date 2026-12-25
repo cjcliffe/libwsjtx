@@ -34,10 +34,13 @@ out. Try `tools/q65decode <file.wav>` on a Q65 recording.
 
 ### FT8
 
-Message codec, sync search, and LDPC decode are done
-(`ft8code`, `ft8sync`, `ft8decode`). The per-candidate
-demodulation front end (`ft8demod`) is next, then the slot
-driver and a decode tool.
+Full slots decode end to end: message codec, sync search,
+LDPC decode, per-candidate demodulation, a-priori setup,
+subtraction, and slot orchestration (`ft8code`, `ft8sync`,
+`ft8decode`, `ft8demod`, `ft8ap`, `ft8sub`, `ft8slot`).
+Live early stages, the a7 hint table, and timestamp
+bailouts stay out. Try `tools/ft8decode <file.wav>` on an
+FT8 recording.
 
 ## Layout
 

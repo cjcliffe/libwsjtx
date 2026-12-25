@@ -5,8 +5,10 @@
 
 /** FT8 per-candidate demodulation and decode: downsample,
  *  sync peak-up, symbol LLRs, decode passes with a-priori
- *  support, message validation, and SNR. Mirrors ft8b.
- *  Multi-pass subtraction stays out; unit 4 wires it. */
+ *  support, message validation, SNR, and subtraction.
+ *  Mirrors ft8b. */
+
+#include <wsjtx/jt77code.h>
 
 typedef struct wsjtx_ft8demod wsjtx_ft8demod_t;
 
@@ -36,22 +38,28 @@ void wsjtx_ft8demod_free(wsjtx_ft8demod_t *d);
  *  the cached spectrum, zero reuses it. f1 and xdt carry
  *  the candidate DF and DT in and the refined values out.
  *  apsym and aph10 carry the a-priori symbols. mycall12
- *  and hiscall12 set the hash identity. On success (zero
- *  nbadcrc) msg37, xsnr, and itone are set; xsnr and
- *  itone keep their entry values otherwise. msg37 holds
- *  the last pass message, or its entry values when sync
- *  bails before any pass. nhard, dmin, ipass, and iaptype
- *  report the last pass; ipass and iaptype keep their
- *  entry values when sync bails before any pass. */
+ *  and hiscall12 set the hash identity. When lsubtract is
+ *  nonzero the decoded signal is removed from dd0 on
+ *  success. On success (zero nbadcrc) msg37, xsnr, and
+ *  itone are set; xsnr and itone keep their entry values
+ *  otherwise. msg37 holds the last pass message, or its
+ *  entry values when sync bails before any pass. nhard,
+ *  dmin, ipass, and iaptype report the last pass; ipass
+ *  and iaptype keep their entry values when sync bails
+ *  before any pass. */
 void wsjtx_ft8demod_decode(wsjtx_ft8demod_t *d,
-    const float dd0[180000], int newdat,
+    float dd0[180000], int newdat,
     int nqsoprog, int nfqso, int nftx, int ndepth, int nzhsym,
-    int lapon, int lapcqonly, int napwid, int nagain,
-    int ncontest, const char *mycall12, const char *hiscall12,
+    int lapon, int lapcqonly, int napwid, int lsubtract,
+    int nagain, int ncontest, const char *mycall12,
+    const char *hiscall12,
     float *f1, float *xdt, float xbase,
     const int apsym[58], const int aph10[10],
     int *nhard, float *dmin, int *nbadcrc, int *ipass,
     int *iaptype, char msg37[37], float *xsnr, int itone[79]);
+
+/** Hash identity context shared with the a-priori setup. */
+wsjtx_jt77code_t *wsjtx_ft8demod_jc(wsjtx_ft8demod_t *d);
 
 /** Sync quality counts and total. */
 int wsjtx_ft8demod_is1(const wsjtx_ft8demod_t *d);

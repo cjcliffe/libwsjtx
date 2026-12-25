@@ -19,6 +19,10 @@ void wsjtx_synth_tone(float f, float a, int16_t *out);
  *  must hold them all. */
 void wsjtx_synth_noise(uint32_t seed, int16_t *out);
 
+/** LCG noise from seed, first n samples only. The prefix
+ *  matches wsjtx_synth_noise sample for sample. */
+void wsjtx_synth_noisen(uint32_t seed, int16_t *out, int n);
+
 /** Full JT65 transmission of msg at f0 Hz, honest snrdb, starting
  *  at xdt + 1.0 s with drift Hz/min and LCG noise from seed.
  *  mode65 (1, 2, 4) scales the tone spacing. */

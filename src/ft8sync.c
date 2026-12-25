@@ -353,15 +353,12 @@ static void ft8_baseline(float *s, int nfa, int nfb,
     }
 }
 
-void wsjtx_ft8sync_symspec(wsjtx_ft8sync_t *s,
-    const int16_t *iwave)
+static void ft8_symspec_run(wsjtx_ft8sync_t *s)
 {
     static const float fac = 1.0f / 300.0f;
     float savg[WSJTX_FT8SYNC_NH1];
-    int n, j, i;
+    int j, i;
 
-    for (n = 0; n < WSJTX_FT8SYNC_NMAX; n++)
-        s->dd[n] = (float)iwave[n];
     for (j = 0; j < WSJTX_FT8SYNC_NHSYM; j++) {
         int ia2 = j * FT8_NSTEP;
 
@@ -388,6 +385,24 @@ void wsjtx_ft8sync_symspec(wsjtx_ft8sync_t *s,
             savg[i] += s->mag2[i + 1];
     }
     ft8_baseline(savg, s->nfa, s->nfb, s->sbase);
+}
+
+void wsjtx_ft8sync_symspec(wsjtx_ft8sync_t *s,
+    const int16_t *iwave)
+{
+    int n;
+
+    for (n = 0; n < WSJTX_FT8SYNC_NMAX; n++)
+        s->dd[n] = (float)iwave[n];
+    ft8_symspec_run(s);
+}
+
+void wsjtx_ft8sync_symspec_f(wsjtx_ft8sync_t *s,
+    const float *dd)
+{
+    memcpy(s->dd, dd,
+        (size_t)WSJTX_FT8SYNC_NMAX * sizeof(float));
+    ft8_symspec_run(s);
 }
 
 void wsjtx_ft8sync_search(wsjtx_ft8sync_t *s)

@@ -49,13 +49,18 @@ void wsjtx_synth_tone(float f, float a, int16_t *out)
     }
 }
 
-void wsjtx_synth_noise(uint32_t seed, int16_t *out)
+void wsjtx_synth_noisen(uint32_t seed, int16_t *out, int n)
 {
-    int n;
+    int i;
 
     synth_lcg = seed;
-    for (n = 0; n < WSJTX_SYNTH_N; n++)
-        out[n] = (int16_t)synth_quant(SYNTH_RMS * synth_noise());
+    for (i = 0; i < n; i++)
+        out[i] = (int16_t)synth_quant(SYNTH_RMS * synth_noise());
+}
+
+void wsjtx_synth_noise(uint32_t seed, int16_t *out)
+{
+    wsjtx_synth_noisen(seed, out, WSJTX_SYNTH_N);
 }
 
 void wsjtx_synth_jt65(wsjtx_jt65code_t *code, const char *msg, float f0,

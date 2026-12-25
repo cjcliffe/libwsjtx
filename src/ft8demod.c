@@ -9,6 +9,7 @@
 #include <wsjtx/ft8code.h>
 #include <wsjtx/ft8decode.h>
 #include <wsjtx/ft8demod.h>
+#include <wsjtx/ft8sub.h>
 #include <wsjtx/jt77code.h>
 
 #define FT8D_NMAX 180000
@@ -65,6 +66,7 @@ struct wsjtx_ft8demod {
     wsjtx_ft8decode_t *dec;
     wsjtx_ft8code_t *code;
     wsjtx_jt77code_t *jc;
+    wsjtx_ft8sub_t *sub;
     wsjtx_fft_t *plan192k;
     wsjtx_fft_cc_t *plan3200;
     wsjtx_fft_cc_t *plan32;
@@ -128,11 +130,12 @@ wsjtx_ft8demod_t *wsjtx_ft8demod_alloc(void)
     d->dec = wsjtx_ft8decode_alloc();
     d->code = wsjtx_ft8code_alloc();
     d->jc = wsjtx_jt77code_alloc();
+    d->sub = wsjtx_ft8sub_alloc();
     d->plan192k = wsjtx_fft_alloc(FT8D_DS_NFFT1);
     d->plan3200 = wsjtx_fft_cc_alloc(FT8D_DS_NFFT2);
     d->plan32 = wsjtx_fft_cc_alloc(32);
-    if (!d->dec || !d->code || !d->jc || !d->plan192k ||
-        !d->plan3200 || !d->plan32) {
+    if (!d->dec || !d->code || !d->jc || !d->sub ||
+        !d->plan192k || !d->plan3200 || !d->plan32) {
         wsjtx_ft8demod_free(d);
         return NULL;
     }
@@ -179,7 +182,13 @@ void wsjtx_ft8demod_free(wsjtx_ft8demod_t *d)
     wsjtx_ft8decode_free(d->dec);
     wsjtx_ft8code_free(d->code);
     wsjtx_jt77code_free(d->jc);
+    wsjtx_ft8sub_free(d->sub);
     free(d);
+}
+
+wsjtx_jt77code_t *wsjtx_ft8demod_jc(wsjtx_ft8demod_t *d)
+{
+    return d ? d->jc : NULL;
 }
 
 /* Downconvert to complex data sampled at 200 Hz. Mirrors
@@ -314,10 +323,11 @@ static void ft8_normalizebmet(float *bmet, int n)
 }
 
 void wsjtx_ft8demod_decode(wsjtx_ft8demod_t *d,
-    const float dd0[180000], int newdat,
+    float dd0[180000], int newdat,
     int nqsoprog, int nfqso, int nftx, int ndepth, int nzhsym,
-    int lapon, int lapcqonly, int napwid, int nagain,
-    int ncontest, const char *mycall12, const char *hiscall12,
+    int lapon, int lapcqonly, int napwid, int lsubtract,
+    int nagain, int ncontest, const char *mycall12,
+    const char *hiscall12,
     float *f1, float *xdt, float xbase,
     const int apsym[58], const int aph10[10],
     int *nhard, float *dmin, int *nbadcrc, int *ipass,
@@ -335,6 +345,10 @@ void wsjtx_ft8demod_decode(wsjtx_ft8demod_t *d,
     int ibest, i0, idt, ifr, i, j, k;
     int ntype, i3, n3;
 
+    if (nqsoprog < 0)
+        nqsoprog = 0;
+    else if (nqsoprog > 5)
+        nqsoprog = 5;
     wsjtx_jt77code_set_mycall(d->jc, mycall12);
     wsjtx_jt77code_set_dxcall(d->jc, hiscall12);
     *nhard = -1;
@@ -912,6 +926,9 @@ void wsjtx_ft8demod_decode(wsjtx_ft8demod_t *d,
             for (j = 0; j < 79; j++)
                 itone[j] = tones[j];
         }
+        if (lsubtract)
+            wsjtx_ft8sub_subtract(d->sub, dd0, itone, f1l, xdtl,
+                0);
         {
             float xsig = 0.0f;
             float xnoi = 0.0f;

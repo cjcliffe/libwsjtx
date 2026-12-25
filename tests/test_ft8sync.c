@@ -346,6 +346,47 @@ int main(void)
             report(w->wav, "sbase", ok);
         }
     }
+    {
+        static float ddf[WSJTX_FT8SYNC_NMAX];
+        static float sb0[WSJTX_FT8SYNC_NH1];
+        static wsjtx_ft8sync_cand_t c0[700];
+        const float *sb;
+        const wsjtx_ft8sync_cand_t *cb;
+        int na, nb, i, same = 1;
+
+        render("fsync_noisy");
+        check("setup-f",
+            wsjtx_ft8sync_setup(fs, 100, 3000, 1.6f, 1500,
+                600) == 0);
+        wsjtx_ft8sync_symspec(fs, pcm);
+        wsjtx_ft8sync_search(fs);
+        na = wsjtx_ft8sync_ncand(fs);
+        if (na > 700)
+            na = 700;
+        memcpy(c0, wsjtx_ft8sync_cands(fs),
+            (size_t)na * sizeof(*c0));
+        memcpy(sb0, wsjtx_ft8sync_sbase(fs), sizeof(sb0));
+        for (i = 0; i < WSJTX_FT8SYNC_NMAX; i++)
+            ddf[i] = (float)pcm[i];
+        wsjtx_ft8sync_symspec_f(fs, ddf);
+        wsjtx_ft8sync_search(fs);
+        nb = wsjtx_ft8sync_ncand(fs);
+        cb = wsjtx_ft8sync_cands(fs);
+        sb = wsjtx_ft8sync_sbase(fs);
+        if (na != nb)
+            same = 0;
+        for (i = 0; i < na && same; i++) {
+            if (c0[i].freq != cb[i].freq ||
+                c0[i].xdt != cb[i].xdt ||
+                c0[i].sync != cb[i].sync)
+                same = 0;
+        }
+        for (i = 0; i < WSJTX_FT8SYNC_NH1 && same; i++) {
+            if (sb0[i] != sb[i])
+                same = 0;
+        }
+        check("symspec-f-equivalence", same);
+    }
     wsjtx_jt77code_free(jc);
     wsjtx_ft8code_free(fc);
     wsjtx_ft8sync_free(fs);

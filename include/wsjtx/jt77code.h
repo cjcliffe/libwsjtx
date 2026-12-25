@@ -32,6 +32,18 @@ void wsjtx_jt77code_pack77(wsjtx_jt77code_t *c, const char *msg,
 int wsjtx_jt77code_unpack77(wsjtx_jt77code_t *c, const char c77[77],
     int nrx, char msg[37]);
 
+/** Nonzero when the 12-character space-padded callsign has
+ *  standard structure: a digit call area in position 2 or 3
+ *  with letters around it. Lowercase, slashes, and other
+ *  marks count as neither letters nor digits. */
+int wsjtx_jt77code_is_standard_call(const char callsign12[12]);
+
+/** Save a 13-character space-padded callsign in the hash
+ *  caches and return its 10, 12, and 22-bit hashes. Blank,
+ *  short, and <...> calls leave the outputs untouched. */
+void wsjtx_jt77code_save_hash_call(wsjtx_jt77code_t *c,
+    const char callsign13[13], int *n10, int *n12, int *n22);
+
 /** Pack a 13-character space-padded callsign or token into 28
  *  bits. Returns the 28-bit value masked to range. */
 int wsjtx_jt77code_pack28(wsjtx_jt77code_t *c, const char c13[13]);
