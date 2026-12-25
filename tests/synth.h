@@ -86,4 +86,23 @@ void wsjtx_synth_ft4mix(const int *itone1, float f1, float snr1,
     const int *itone2, float f2, float snr2, uint32_t seed,
     int16_t *out);
 
+/** JT9-1 symbol count and samples per symbol at 12 kHz. */
+#define WSJTX_SYNTH_JT9NSYM 85
+#define WSJTX_SYNTH_JT9NSPS 6912
+
+/** Render one JT9-1 period (WSJTX_SYNTH_N samples) from 85
+ *  channel tones, values 0-8: phase-continuous 9-FSK at
+ *  f0 Hz, honest snrdb, starting at xdt + 1.0 s with
+ *  drift Hz/min and LCG noise from seed. snrdb at 90 or
+ *  more renders signal only at full scale, matching the
+ *  oracle simulator convention. */
+void wsjtx_synth_jt9(const int *itone, float f0, float snrdb,
+    float xdt, float drift, uint32_t seed, int16_t *out);
+
+/** Two-signal JT9 mix: render each pair at half scale and
+ *  add. Each render gets its own noise realization. */
+void wsjtx_synth_jt9mix(const int *itone1, float f1, float snr1,
+    const int *itone2, float f2, float snr2, uint32_t seed,
+    int16_t *out);
+
 #endif
