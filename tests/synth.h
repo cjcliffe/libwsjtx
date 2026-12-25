@@ -70,4 +70,19 @@ void wsjtx_synth_ft8mix(const int *itone1, float f1, float snr1,
     const int *itone2, float f2, float snr2, uint32_t seed,
     int16_t *out);
 
+/** Render one FT4 period (72576 samples) from 103 channel
+ *  tones: GFSK pulse shaping with BT 1.0, table lookup,
+ *  full-symbol envelope ramps, placement at xdt past the
+ *  half-second start, unit-variance noise, gain 100, or
+ *  peak-normalized when snrdb exceeds 90. */
+#define WSJTX_SYNTH_FT4N 72576
+void wsjtx_synth_ft4(const int *itone, float f0, float snrdb,
+    float xdt, uint32_t seed, int16_t *out);
+
+/** Two-signal FT4 mix: render each pair at half scale and add.
+ *  Each render gets its own noise realization. */
+void wsjtx_synth_ft4mix(const int *itone1, float f1, float snr1,
+    const int *itone2, float f2, float snr2, uint32_t seed,
+    int16_t *out);
+
 #endif
