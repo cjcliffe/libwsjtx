@@ -1,7 +1,7 @@
 # libwsjtx
 
 A cross-platform plain-C library port of the digital-mode modems from
-[WSJT-X](https://wsjtx.github.io/) (weak-signal communication by K1JT,
+[WSJT-X](https://wsjtx.github.io/wsjtx/index.html) (weak-signal communication by K1JT,
 G4WJS, K9AN, and the WSJT development team). Unofficial port: the goal is to
 keep behavior true to the original authors' intent while making the decoders
 easy to embed in new radio projects, including resource-constrained and
@@ -9,20 +9,35 @@ non-desktop targets.
 
 ## Status
 
-DSP foundation in place (`complex`, `fft`, `window`, `resample`).
-JT65 submodes A, B, and C decode end to end: message layer,
+### DSP foundation
+
+`complex`, `fft`, `window`, and `resample` are in place.
+
+### JT65
+
+Submodes A, B, and C decode end to end: message layer,
 sync search, AFC and demodulation, message decode, slot
 orchestration, subtraction, search passes, and message
 averaging (`jt65code`, `jt65sync`, `jt65demod`, `jt65decode`,
 `jt65slot`, `jt65sub`). Hinted passes, single-decode
 narrowing, and VHF shorthand stay out. Try
 `tools/jt65decode <file.wav>` on a JT65 recording.
-Q65 submodes A-D decode end to end for 15-300 s periods:
+
+### Q65
+
+Submodes A-D decode end to end for 15-300 s periods:
 message layer, sync search, demodulation, message decode,
 and slot orchestration (`jt77code`, `q65code`, `q65sync`,
 `q65decode`, `q65slot`). A-priori passes, averaged decodes,
 contest handling, the drift retry stage, and submode E stay
 out. Try `tools/q65decode <file.wav>` on a Q65 recording.
+
+### FT8
+
+Message codec, sync search, and LDPC decode are done
+(`ft8code`, `ft8sync`, `ft8decode`). The per-candidate
+demodulation front end (`ft8demod`) is next, then the slot
+driver and a decode tool.
 
 ## Layout
 
