@@ -201,12 +201,10 @@ int wsjtx_q65ap_set_list(wsjtx_jt77code_t *c, wsjtx_q65code_t *q,
         my[i] = mycall[i];
     for (i = 0; i < 12 && hiscall[i] != '\0'; i++)
         hi[i] = hiscall[i];
-    for (i = 0; i < 6; i++) {
+    for (i = 0; i < 6; i++)
         grid[i] = ' ';
-        if (hisgrid[i] == '\0')
-            break;
+    for (i = 0; i < 6 && hisgrid[i] != '\0'; i++)
         grid[i] = hisgrid[i];
-    }
     if (hi[0] == ' ')
         return 0;
     n_my = q65ap_trim(my, 12);
