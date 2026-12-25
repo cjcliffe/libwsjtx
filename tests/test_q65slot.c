@@ -104,6 +104,8 @@ static int16_t pcm[60 * 12000];
 static int tones_a[85];
 static int tones_b[85];
 static int tones_h[85];
+static int tones_q3[85];
+static int tones_cq[85];
 static const int ap0[WSJTX_Q65DECODE_DAT4] = { 0 };
 
 static void make_tones(wsjtx_jt77code_t *jc, wsjtx_q65code_t *qc,
@@ -167,6 +169,21 @@ static void render(const char *name)
     else if (strcmp(name, "15a") == 0)
         wsjtx_synth_q65(tones_a, 15, 1, 1500.0f, -10.0f, 0.0f,
             0.0f, 0, 5154u, pcm);
+    else if (strcmp(name, "ap_q3") == 0)
+        wsjtx_synth_q65(tones_q3, 30, 1, 1500.0f, -10.0f, 0.0f,
+            0.0f, 0, 6001u, pcm);
+    else if (strcmp(name, "ap_weak") == 0)
+        wsjtx_synth_q65(tones_q3, 30, 1, 1500.0f, -24.0f, 0.0f,
+            0.0f, 0, 6002u, pcm);
+    else if (strcmp(name, "ap_v26") == 0)
+        wsjtx_synth_q65(tones_q3, 30, 1, 1500.0f, -26.0f, 0.0f,
+            0.0f, 0, 6003u, pcm);
+    else if (strcmp(name, "ap_save22") == 0)
+        wsjtx_synth_q65mix(tones_a, 1500.0f, -10.0f, tones_q3,
+            2300.0f, -22.0f, 30, 1, 7001u, pcm);
+    else if (strcmp(name, "ap_cq24") == 0)
+        wsjtx_synth_q65(tones_cq, 30, 1, 1500.0f, -24.0f, 0.0f,
+            0.0f, 0, 7002u, pcm);
 }
 
 typedef struct {
@@ -435,8 +452,11 @@ static void s_case(const char *name, const char *signame,
     opts.max_drift = v->maxdrift;
     opts.clearave = 0;
     opts.emedelay = v->emedelay;
-    opts.mycall = "K1ABC";
-    opts.hiscall = "W9XYZ";
+    opts.mycall = v->mycall;
+    opts.hiscall = v->hiscall;
+    opts.hisgrid = v->hisgrid;
+    opts.qsoprogress = v->qsoprogress;
+    opts.lapcqonly = v->lapcqonly;
     memset(&g, 0, sizeof(g));
     render(signame);
     ok = s != NULL && wsjtx_q65slot_decode(s, pcm,
@@ -794,20 +814,20 @@ static void s2_case(const char *name, const q65slot_s2_t *v,
     opts.emedelay = 0.0f;
     opts.mycall = "K1ABC";
     opts.hiscall = "W9XYZ";
+    opts.hisgrid = "FN42";
     memset(&g, 0, sizeof(g));
     render("30a");
     opts.nutc = 0;
     opts.clearave = 0;
     ok = s != NULL && wsjtx_q65slot_decode(s, pcm,
         30 * 12000, &opts, dec_cb, cand_cb, &g) == 0;
-    /* Slot sync SNR blends the running average, outside
-     * the live-only mirror; the pins cover bookkeeping
-     * and decode stability. */
+    /* Single-period sync stays live-only; the running
+     * average feeds only the averaged paths. */
     if (ok)
         ok = wsjtx_q65slot_last_iseq(s) == v->iseq1 &&
             wsjtx_q65slot_navg0(s) == v->navg01 &&
             check_rows(g.rows, g.nrows, v->rows1,
-            v->nrows1, 0);
+            v->nrows1, 1);
     report(name, "slot1", ok);
     memset(&g, 0, sizeof(g));
     render("30a_n");
@@ -819,7 +839,7 @@ static void s2_case(const char *name, const q65slot_s2_t *v,
         ok = wsjtx_q65slot_last_iseq(s) == v->iseq2 &&
             wsjtx_q65slot_navg0(s) == v->navg02 &&
             check_rows(g.rows, g.nrows, v->rows2,
-            v->nrows2, 0);
+            v->nrows2, 1);
     report(name, "slot2", ok);
     wsjtx_q65slot_free(s);
 }
@@ -891,6 +911,15 @@ static void reject_case(void)
         dec_cb, cand_cb, &g);
     check("reject driftneg", rc == -1);
     opts.max_drift = 0;
+    opts.qsoprogress = 6;
+    rc = wsjtx_q65slot_decode(s, pcm, 30 * 12000, &opts,
+        dec_cb, cand_cb, &g);
+    check("reject prog6", rc == -1);
+    opts.qsoprogress = -1;
+    rc = wsjtx_q65slot_decode(s, pcm, 30 * 12000, &opts,
+        dec_cb, cand_cb, &g);
+    check("reject progneg", rc == -1);
+    opts.qsoprogress = 0;
     rc = wsjtx_q65slot_decode(NULL, pcm, 30 * 12000, &opts,
         dec_cb, cand_cb, &g);
     check("reject nulls", rc == -1);
@@ -1001,6 +1030,8 @@ int main(void)
     make_tones(jc, qc, "CQ W2XYZ FN42", tones_b);
     make_tones(jc, qc, "K1ABC RR73; W9XYZ <W9XYZ> -11",
         tones_h);
+    make_tones(jc, qc, "K1ABC W9XYZ -10", tones_q3);
+    make_tones(jc, qc, "CQ DL7ABC JO62", tones_cq);
 
     s_case("s30a", "30a", &q65slot_s30a);
     s_case("s30a_n", "30a_n", &q65slot_s30a_n);
@@ -1021,6 +1052,14 @@ int main(void)
     s_case("seme1", "eme", &q65slot_seme1);
     s_case("s30a_n_eme1", "30a_n", &q65slot_s30a_n_eme1);
     s_case("s30a_n_d2", "30a_n", &q65slot_s30a_n_d2);
+    s_case("sap_q3", "ap_q3", &q65slot_sap_q3);
+    s_case("sap_weak", "ap_weak", &q65slot_sap_weak);
+    s_case("sap_v26", "ap_v26", &q65slot_sap_v26);
+    s_case("sap_blank", "ap_q3", &q65slot_sap_blank);
+    s_case("sap_apsave", "ap_save22", &q65slot_sap_apsave);
+    s_case("sap_cq", "ap_cq24", &q65slot_sap_cq);
+    s_case("sap_cqonly", "ap_save22", &q65slot_sap_cqonly);
+    s_case("sap_signoff", "ap_save22", &q65slot_sap_signoff);
 
     w_case("w30a_n", "30a_n", &q65slot_w30a_n);
     w_case("w30b", "30b", &q65slot_w30b);

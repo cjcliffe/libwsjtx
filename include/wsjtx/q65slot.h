@@ -8,12 +8,12 @@
 #include <wsjtx/q65decode.h>
 #include <wsjtx/q65sync.h>
 
-/** Q65 slot decode: sync and top decode, the refinement
- *  fallback, and the single-pass candidate loop with the
- *  frequency and dupe gates. Covers the no-AP path;
- *  averaged decodes, AP passes, contest handling, the
- *  drift retry stage, and single-decode mode stay out, as
- *  do history and file output. */
+/** Q65 slot decode: sync and top decode with the full-AP
+ *  list branch and the QSO-progress AP passes, the
+ *  refinement fallback, and the candidate loop with the
+ *  frequency and dupe gates. Averaged decodes, contest
+ *  handling, the drift retry stage, and single-decode mode
+ *  stay out, as do history and file output. */
 
 /** Largest input span in samples, 300 s at 12 kHz. */
 #define WSJTX_Q65SLOT_NMAX 3600000
@@ -62,8 +62,11 @@ typedef void (*wsjtx_q65slot_cand_cb)(void *ctx,
 
 /** Slot decode options. ntrperiod takes 15, 30, 60, 120,
  *  or 300; nsubmode 0-4 for A-E; ndepth 1-3; max_drift
- *  0-49. mycall and hiscall feed hash resolution, NULL
- *  for blank. clearave wipes the running averages. */
+ *  0-49. mycall, hiscall, and hisgrid feed the AP list
+ *  and masks, NULL for blank. qsoprogress takes 0-5 for
+ *  the QSO state; nonzero lapcqonly forces the CQ type
+ *  and a single AP pass. clearave wipes the running
+ *  averages. */
 typedef struct {
     int ntrperiod;
     int nsubmode;
@@ -78,6 +81,9 @@ typedef struct {
     float emedelay;
     const char *mycall;
     const char *hiscall;
+    const char *hisgrid;
+    int qsoprogress;
+    int lapcqonly;
 } wsjtx_q65slot_opts_t;
 
 /** Slot workspace. Holds the stage workspaces, the
