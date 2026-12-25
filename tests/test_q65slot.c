@@ -154,6 +154,9 @@ static void render(const char *name)
     else if (strcmp(name, "60a") == 0)
         wsjtx_synth_q65(tones_a, 60, 1, 1500.0f, -10.0f, 0.0f,
             0.0f, 0, 9000u, pcm);
+    else if (strcmp(name, "60e") == 0)
+        wsjtx_synth_q65(tones_a, 60, 16, 1000.0f, -10.0f, 0.0f,
+            0.0f, 0, 9001u, pcm);
     else if (strcmp(name, "eme") == 0)
         wsjtx_synth_q65(tones_a, 30, 1, 1500.0f, -10.0f, 2.0f,
             0.0f, 0, 777u, pcm);
@@ -1192,6 +1195,7 @@ int main(void)
     s_case("sap_cqonly", "ap_save22", &q65slot_sap_cqonly);
     s_case("sap_signoff", "ap_save22", &q65slot_sap_signoff);
     s_case("sdual_s1", "dual", &q65slot_sdual_s1);
+    s_case("s60e", "60e", &q65slot_s60e);
 
     w_case("w30a_n", "30a_n", &q65slot_w30a_n);
     w_case("w30b", "30b", &q65slot_w30b);
