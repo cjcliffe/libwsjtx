@@ -56,11 +56,15 @@ probe-checks the rest during development.
    check exact, and the full table is
    transcription-checked.
 
-3. Demodulation. Port the per-candidate bitmetrics with
-   multi-block noncoherent combining, the symbol
-   spectra, and the sync quality gates. Verification
-   compares LLR blocks and gate outcomes against
-   oracle vectors.
+3. Demodulation. Done in `fst4demod`. The symbol
+   correlations with tone powers, the two sync quality
+   gates, the multi-block noncoherent bit LLRs with
+   normalization, and the data-bit gather are ported.
+   Verification compares tone powers, LLR blocks, and
+   gate outcomes against oracle vectors over strong,
+   weak, dual-signal, noise-only, mid-period, and
+   long-period frames, including jittered framing
+   offsets.
 
 4. LDPC decode. Port the hybrid belief-propagation and
    ordered-statistics decoder with CRC check, message
