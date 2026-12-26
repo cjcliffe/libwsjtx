@@ -55,11 +55,14 @@ reused, not forked.
    messages, cycle counts, and erasures against oracle
    vectors over strong, weak, noise-dominated,
    time-offset, and dual-signal inputs.
-5. Slot driver. Port the dual-queue candidate loop with
-   acceptance gates and the decode callback, then add the
-   `jt9decode` WAV tool. Verification runs single, weak,
-   mixed, and narrow inputs through a slot oracle
-   comparing per-candidate outputs and callback rows.
+5. Slot driver. Done in `jt9slot` with the `jt9decode`
+   WAV tool. The dual-queue candidate loop with
+   acceptance gates and the decode callback is ported;
+   the downsampled block length rides the fixed upstream
+   value, and short input or a foreign mode returns an
+   error. Verification runs single, weak, mixed,
+   narrow, and time-offset inputs through a slot oracle
+   comparing row counts and callback rows.
 6. Slow submodes. Port the wideband decode path behind
    JT9-2, JT9-5, JT9-10, and JT9-30. Verification replays
    slow-period synth through a slot oracle comparing
