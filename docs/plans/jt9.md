@@ -32,11 +32,20 @@ reused, not forked.
    statistics, full metric slices, and peak bins against
    oracle vectors over strong, weak, noise-dominated,
    time-offset, and dual-signal inputs.
-3. Demodulation. Port the per-candidate front end:
-   downsample, time peak-up, AFC fit, frequency
-   correction, symbol spectra, and soft-symbol extraction
-   with de-interleaving. Verification compares soft
-   symbols against oracle vectors.
+3. Demodulation. Done in `jt9demod`. The per-candidate
+   front end is ported: downsample with cached input
+   transform, time peak-up, AFC fit with the fchisq
+   correction cache, frequency correction, symbol
+   spectra, and soft-symbol extraction with
+   de-interleaving. The interleaver covers 206 bits, so
+   only 206 soft symbols are written; the upstream
+   207th slot is never touched and stays out of the
+   vectors. The upstream `stop` on an unknown symbol
+   length returns an error instead. Verification
+   compares scalars and soft symbols against oracle
+   vectors over strong, weak, noise-dominated,
+   time-offset, and dual-signal inputs, on and off the
+   candidate frequency.
 4. Fano decode. Port the metric table, the Fano sequential
    decoder, and the message unpack path. Verification
    compares messages, cycle counts, and erasures against
