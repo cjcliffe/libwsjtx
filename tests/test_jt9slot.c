@@ -72,6 +72,7 @@ static void slot_case(const char *name, const jt9slot_vec_t *v)
         wsjtx_synth_jt9mix(itone, v->f0, v->snr, itone2,
             v->f02, v->snr2, v->seed, pcm);
     }
+    memset(&opts, 0, sizeof(opts));
     opts.nfqso = v->nfqso;
     opts.ntol = v->ntol;
     opts.nfa = v->nfa;
@@ -128,6 +129,7 @@ static void wslot_case(const char *name,
     wsjtx_jt9code_gen9(code, v->msg, 0, msgsent, itone, &itype);
     wsjtx_synth_jt9w(itone, v->f0, v->snr, 0.0f, 0.0f,
         v->nsub, v->seed, pcm);
+    memset(&opts, 0, sizeof(opts));
     opts.nfqso = v->nfqso;
     opts.ntol = v->ntol;
     opts.nfa = 200;
