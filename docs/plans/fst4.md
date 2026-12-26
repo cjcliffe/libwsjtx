@@ -16,16 +16,26 @@ probe-checks the rest during development.
 
 ## Units
 
-0. Oracle and synth. Build the upstream FST4 sources
-   with gfortran outside the product and render GFSK
-   fixtures procedurally in `tests/synth.c`. The
-   simulator's fading models stay out; fixtures use
-   flat fading with noise.
+0. Oracle and synth. Done in `tests/synth.c`. The
+   upstream FST4 sources build with gfortran outside
+   the product build for truth. The C test synth
+   renders the FST4 GFSK modulator procedurally from
+   channel tones with BT=2.0 shaping and
+   period-dependent ramp placement; the simulator's
+   fading models stay out. Verification compares the
+   render against the simulator output and round-trips
+   a synth file through the oracle decode.
 
-1. Message layer. Port channel encoding: pack, whiten,
-   CRC24, the (240,101) LDPC encode, Gray mapping, and
-   the sync/data frame. Verification compares tones,
-   messages, and CRC behavior against oracle vectors.
+1. Message layer. Done in `fst4code`. The whitening,
+   CRC24, both LDPC encodes ((240,101) message and
+   (240,74) weak-signal), Gray mapping, and the
+   sync/data frame are ported; packing rides on
+   `jt77code`. The generator matrices are embedded as
+   hex and parsed at alloc. Verification pins pack
+   types, whitened bits, CRC residuals with bit-flip
+   checks, codewords, and tones against oracle vectors
+   over standard, CQ, 73, and WSPR messages with and
+   without the type hint.
 
 2. Sync search. Port the pack-and-clamp input stage, the
    candidate finder with baseline fit and CLEAN, the
