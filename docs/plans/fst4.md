@@ -37,12 +37,24 @@ probe-checks the rest during development.
    over standard, CQ, 73, and WSPR messages with and
    without the type hint.
 
-2. Sync search. Port the pack-and-clamp input stage, the
-   candidate finder with baseline fit and CLEAN, the
-   spectral downsampler, the two-stage sync search, and
-   candidate dedupe with near-receiver reorder.
-   Verification compares candidates and sync peaks
-   against oracle vectors.
+2. Sync search. Done in `fst4sync`. The T/R parameter
+   table, the noise blanker, the big FFT, the candidate
+   finder with baseline fit and CLEAN, the spectral
+   downsampler, the two-stage sync search, and candidate
+   dedupe with near-receiver reorder are ported; the
+   shared helpers ride per-mode static copies and the
+   constant modulation index is folded in. The blanker
+   leaves its input untouched, counting -32768 as 32767
+   the way the in-place rewrite amounts to.
+   Verification compares candidate counts and rows
+   against oracle vectors over strong, weak, dual,
+   noise-only, mid-period, and long-period inputs; two
+   weak long-period sidelobe rows sit on adjacent
+   coarse-grid ties that FFT-library rounding breaks
+   oppositely, so their peaks check neighboring cells
+   of comparable height. Probes at further periods
+   check exact, and the full table is
+   transcription-checked.
 
 3. Demodulation. Port the per-candidate bitmetrics with
    multi-block noncoherent combining, the symbol
