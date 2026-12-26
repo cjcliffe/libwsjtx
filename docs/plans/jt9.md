@@ -46,10 +46,15 @@ reused, not forked.
    vectors over strong, weak, noise-dominated,
    time-offset, and dual-signal inputs, on and off the
    candidate frequency.
-4. Fano decode. Port the metric table, the Fano sequential
-   decoder, and the message unpack path. Verification
-   compares messages, cycle counts, and erasures against
-   oracle vectors.
+4. Fano decode. Done in `jt9decode`. The metric table,
+   the Fano sequential decoder, and the message unpack
+   path are ported; unpacking rides on `jt65code`.
+   Out-of-range channel-bit counts zero the outputs and
+   report an error. Verification decodes the
+   demodulator's soft symbols at two limits and compares
+   messages, cycle counts, and erasures against oracle
+   vectors over strong, weak, noise-dominated,
+   time-offset, and dual-signal inputs.
 5. Slot driver. Port the dual-queue candidate loop with
    acceptance gates and the decode callback, then add the
    `jt9decode` WAV tool. Verification runs single, weak,
