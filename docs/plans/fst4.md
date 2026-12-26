@@ -66,11 +66,18 @@ probe-checks the rest during development.
    long-period frames, including jittered framing
    offsets.
 
-4. LDPC decode. Port the hybrid belief-propagation and
-   ordered-statistics decoder with CRC check, message
-   unpack with unwhitening, and the SNR estimate.
-   Verification compares messages, hard-error counts,
-   and SNR against oracle vectors.
+4. LDPC decode. Done in `fst4decode`. The hybrid
+   belief-propagation and ordered-statistics decoder
+   with CRC check, message unpack with unwhitening, and
+   the SNR estimate are ported; the standalone BP
+   routine is simulator-only and stays out, the shared
+   index sort is reused, and the codec gains raw-encode
+   and unwhiten entries for the OSD generator build and
+   message recovery. Verification decodes chained
+   fixture LLRs across blocksizes and synthetic LLRs
+   with hard flips covering clean, BP, OSD-rescue,
+   channel-OSD, and failure regimes, plus SNR
+   vectors.
 
 5. A-priori decode. Port the callsign-derived bit priors
    and the masked extra passes by QSO state.

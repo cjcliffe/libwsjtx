@@ -47,4 +47,15 @@ void wsjtx_fst4code_tones(wsjtx_fst4code_t *f,
  *  check passes. Pure. */
 int wsjtx_fst4code_crc24(const int8_t *msgbits, int len);
 
+/** Raw LDPC encode: msgbits (101 entries, or 74 with
+ *  iwspr set) into the 240-bit codeword. Pure apart
+ *  from the workspace matrices. */
+void wsjtx_fst4code_encode_bits(wsjtx_fst4code_t *f,
+    const int8_t *msgbits, int iwspr, int *codeword);
+
+/** Unwhiten decoded message bits into 77 pack chars, no
+ *  terminator. Pure. */
+void wsjtx_fst4code_unwhiten(const int *message101,
+    char c77[77]);
+
 #endif

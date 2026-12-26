@@ -458,6 +458,27 @@ static void gray_frame(const int *codeword, int *tones)
     }
 }
 
+void wsjtx_fst4code_encode_bits(wsjtx_fst4code_t *f,
+    const int8_t *msgbits, int iwspr, int *codeword)
+{
+    if (iwspr == 0) {
+        encode_parity(msgbits, codeword, 101, 139, &f->gen101[0][0],
+            101);
+    } else {
+        encode_parity(msgbits, codeword, 74, 166, &f->gen74[0][0],
+            74);
+    }
+}
+
+void wsjtx_fst4code_unwhiten(const int *message101,
+    char c77[77])
+{
+    int i;
+
+    for (i = 0; i < 77; i++)
+        c77[i] = (char)('0' + ((message101[i] + fst4_rvec[i]) & 1));
+}
+
 void wsjtx_fst4code_tones(wsjtx_fst4code_t *f,
     const int8_t *msgbits, int iwspr, int *tones)
 {
