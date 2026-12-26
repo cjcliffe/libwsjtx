@@ -109,10 +109,30 @@ probe-checks the rest during development.
    and per-candidate reports, plus depth,
    blanker-loop, reorder, and QSO-progress variants.
 
-7. FST4W mode. Port the (240,74) codec and the weak-
-   signal branches with the reduced-effective-length
-   retry policy. Verification replays weak-signal synth
-   through a slot oracle comparing callback rows.
+7. FST4W mode. Done in `fst4wdecode` with the
+   weak-signal branches on `fst4slot` and `-W`/`-S`/`-H`
+   on the tool. The (240,74) hybrid decoder is ported
+   beside the message codec: belief propagation with
+   CRC check, two-basis ordered-statistics search with
+   the stricter gate, the exact piecewise-linear atanh,
+   and first-vector-wins ntype numbering. The slot
+   gains the weak-signal search window, the full-length
+   decode with hash print and seen-call learning, and
+   the reduced-effective-length retry at full depth,
+   accepted only against seen calls; the AP path, the
+   near gate, and the candidate reorder stay off there
+   while the callsign setup still runs for hash-table
+   seeding. Each decode re-seeds the working set from
+   the caller list and exposes the learned set; file
+   persistence stays out. Verification pins synthetic
+   clean, BP-win, OSD-win, failure, false-decode, and
+   parameter-corner rows with exact codewords, chained
+   fixture rows, and slot replays comparing callback
+   rows, per-candidate reports, and learned sets over
+   base, learning, retry-accept, retry-reject, deep-OSD,
+   hash print on and off, duplicate, out-of-window,
+   no-op flag, WSPR subtype, hash resolve and miss,
+   blanker-loop, and full-set-shift inputs.
 
 ## Deferred
 

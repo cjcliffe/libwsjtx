@@ -8,6 +8,7 @@
 #include <wsjtx/fst4demod.h>
 #include <wsjtx/fst4slot.h>
 #include <wsjtx/fst4sync.h>
+#include <wsjtx/fst4wdecode.h>
 #include <wsjtx/jt77code.h>
 
 struct wsjtx_fst4slot {
@@ -16,6 +17,10 @@ struct wsjtx_fst4slot {
     wsjtx_fst4sync_t *fs;
     wsjtx_fst4demod_t *fd;
     wsjtx_fst4decode_t *dd;
+    wsjtx_fst4wdecode_t *wd;
+    char seen[WSJTX_FST4SLOT_MAXWCALLS]
+        [WSJTX_FST4SLOT_WCALLEN + 1];
+    int nseen;
 };
 
 wsjtx_fst4slot_t *wsjtx_fst4slot_alloc(void)
@@ -39,6 +44,11 @@ wsjtx_fst4slot_t *wsjtx_fst4slot_alloc(void)
         wsjtx_fst4slot_free(s);
         return NULL;
     }
+    s->wd = wsjtx_fst4wdecode_alloc(s->fc);
+    if (s->wd == NULL) {
+        wsjtx_fst4slot_free(s);
+        return NULL;
+    }
     return s;
 }
 
@@ -46,6 +56,7 @@ void wsjtx_fst4slot_free(wsjtx_fst4slot_t *s)
 {
     if (s == NULL)
         return;
+    wsjtx_fst4wdecode_free(s->wd);
     wsjtx_fst4decode_free(s->dd);
     wsjtx_fst4demod_free(s->fd);
     wsjtx_fst4sync_free(s->fs);
@@ -94,6 +105,167 @@ static int fst4slot_allzero(const int *cw)
     return 1;
 }
 
+int wsjtx_fst4slot_nwcalls(const wsjtx_fst4slot_t *s)
+{
+    if (s == NULL)
+        return -1;
+    return s->nseen;
+}
+
+const char *wsjtx_fst4slot_wcall(const wsjtx_fst4slot_t *s,
+    int i)
+{
+    if (s == NULL || i < 0 || i >= s->nseen)
+        return NULL;
+    return s->seen[i];
+}
+
+static int fst4slot_seed(wsjtx_fst4slot_t *s,
+    const char *const *seen, int nseen)
+{
+    int i;
+
+    s->nseen = 0;
+    if (nseen < 0)
+        return -1;
+    if (nseen == 0)
+        return 0;
+    if (seen == NULL)
+        return -1;
+    for (i = 0; i < nseen &&
+        s->nseen < WSJTX_FST4SLOT_MAXWCALLS; i++) {
+        const char *e = seen[i];
+        size_t n;
+
+        if (e == NULL)
+            return -1;
+        while (*e == ' ')
+            e++;
+        if (*e == '\0')
+            break;
+        n = strlen(e);
+        if (n > WSJTX_FST4SLOT_WCALLEN)
+            n = WSJTX_FST4SLOT_WCALLEN;
+        memcpy(s->seen[s->nseen], e, n);
+        s->seen[s->nseen][n] = '\0';
+        s->nseen++;
+    }
+    return 0;
+}
+
+static int fst4slot_wpart_eq(const char *entry,
+    const char *wpart)
+{
+    int i;
+
+    for (i = 0; i < WSJTX_FST4SLOT_WCALLEN; i++) {
+        char a = entry[i] == '\0' ? ' ' : entry[i];
+        char b = wpart[i] == '\0' ? ' ' : wpart[i];
+
+        if (a != b)
+            return 0;
+    }
+    return 1;
+}
+
+static void fst4slot_learn(wsjtx_fst4slot_t *s,
+    const char msg[37])
+{
+    char wpart[WSJTX_FST4SLOT_WCALLEN + 1];
+    int i1, i2, i;
+
+    for (i1 = 0; i1 < 37 && msg[i1] != ' '; i1++)
+        ;
+    if (i1 == 37)
+        i2 = 0;
+    else {
+        i2 = i1 + 1;
+        while (i2 < 37 && msg[i2] != ' ')
+            i2++;
+        if (i2 == 37)
+            i2 = i1 + 1;
+        else
+            i2++;
+    }
+    for (i = i2; i > 0 && msg[i - 1] == ' '; i--)
+        ;
+    if (i > WSJTX_FST4SLOT_WCALLEN)
+        i = WSJTX_FST4SLOT_WCALLEN;
+    memcpy(wpart, msg, (size_t)i);
+    wpart[i] = '\0';
+    for (i = 0; wpart[i] != '\0'; i++) {
+        if (wpart[i] == '/' || wpart[i] == '<')
+            return;
+    }
+    for (i = 0; i < s->nseen; i++) {
+        if (fst4slot_wpart_eq(s->seen[i], wpart))
+            return;
+    }
+    if (s->nseen < WSJTX_FST4SLOT_MAXWCALLS) {
+        memcpy(s->seen[s->nseen], wpart, strlen(wpart) + 1);
+        s->nseen++;
+        return;
+    }
+    for (i = 0; i + 1 < WSJTX_FST4SLOT_MAXWCALLS; i++)
+        memcpy(s->seen[i], s->seen[i + 1],
+            WSJTX_FST4SLOT_WCALLEN + 1);
+    memcpy(s->seen[WSJTX_FST4SLOT_MAXWCALLS - 1], wpart,
+        strlen(wpart) + 1);
+}
+
+static void fst4slot_hash22(const char c77[77], char msg[37])
+{
+    char out[37];
+    int i1, i, n22 = 0, n = 0;
+
+    for (i1 = 0; i1 < 37 && msg[i1] != ' '; i1++)
+        ;
+    for (i = 0; i < 22; i++)
+        n22 = n22 * 2 + (c77[i] == '1' ? 1 : 0);
+    out[n++] = '<';
+    for (i = 1000000; i > 0; i /= 10)
+        out[n++] = (char)('0' + (n22 / i) % 10);
+    out[n++] = '>';
+    out[n++] = ' ';
+    for (i = i1 + 1; i < 37 && n < 37; i++)
+        out[n++] = msg[i];
+    while (n > 10 && out[n - 1] == ' ')
+        n--;
+    while (n < 37)
+        out[n++] = ' ';
+    memcpy(msg, out, 37);
+}
+
+static int fst4slot_has(const char msg[37], const char *s)
+{
+    size_t n = strlen(s);
+    size_t i;
+
+    if (n == 0)
+        return 1;
+    if (n > 37)
+        return 0;
+    for (i = 0; i + n <= 37; i++) {
+        if (memcmp(msg + i, s, n) == 0)
+            return 1;
+    }
+    return 0;
+}
+
+static void fst4slot_wpack(const int *m74, char c77[77])
+{
+    static const char suffix[27] = {
+        '0', '0', '0', '0', '0', '0', '0', '0', '0', '0',
+        '0', '0', '0', '0', '0', '0', '0', '0', '0', '0',
+        '0', '1', '1', '0', '0', '0', '0'
+    };
+    int i;
+
+    for (i = 0; i < 50; i++)
+        c77[i] = (m74[i] == 1) ? '1' : '0';
+    memcpy(c77 + 50, suffix, 27);
+}
+
 int wsjtx_fst4slot_decode(wsjtx_fst4slot_t *s,
     const int16_t *iwave, const wsjtx_fst4slot_opts_t *opts,
     wsjtx_fst4slot_cb cb, wsjtx_fst4slot_rep_cb rep_cb,
@@ -111,10 +283,11 @@ int wsjtx_fst4slot_decode(wsjtx_fst4slot_t *s,
     int8_t apmask[240];
     int8_t m8[101];
     int m101[101], cw[240], itone[160];
+    int m74[74];
     wsjtx_complex_f *c2;
     int nblock = 4;
     int ndepth, nqso, ntrperiod, nutc, nexp, ntol;
-    int lapcqonly, single, looping;
+    int lapcqonly, single, looping, iwspr, lhash, dok50;
     int nfft2, nss, nsps, nspsec;
     float fs2, baud;
     int jittermax, nb, npct, inb1, inb2, inb;
@@ -131,19 +304,31 @@ int wsjtx_fst4slot_decode(wsjtx_fst4slot_t *s,
     nexp = opts->nexp;
     ntol = opts->ntol;
     lapcqonly = opts->lapcqonly;
+    iwspr = opts->iwspr;
+    lhash = opts->lprinthash22;
     if (ndepth < 1 || ndepth > 3)
         return -1;
     if (nqso < 0 || nqso > 5)
         return -1;
+    if (iwspr != 0 && iwspr != 1)
+        return -1;
     if (wsjtx_fst4slot_nmax(ntrperiod) < 0)
+        return -1;
+    if (fst4slot_seed(s, opts->seen, opts->nseen) != 0)
         return -1;
     fst4slot_calls(opts->mycall, my12);
     fst4slot_calls(opts->hiscall, hi12);
     single = (nexp & 32) != 0;
-    if (wsjtx_fst4sync_setup(s->fs, ntrperiod, opts->nfa,
-        opts->nfb, opts->nfqso, single,
-        opts->emedelay) != 0)
+    if (iwspr) {
+        if (wsjtx_fst4sync_setup(s->fs, ntrperiod,
+            opts->nfqso - ntol, opts->nfqso + ntol,
+            opts->nfqso, 1, opts->emedelay) != 0)
+            return -1;
+    } else if (wsjtx_fst4sync_setup(s->fs, ntrperiod,
+        opts->nfa, opts->nfb, opts->nfqso, single,
+        opts->emedelay) != 0) {
         return -1;
+    }
     nss = wsjtx_fst4sync_nss(s->fs);
     nfft2 = wsjtx_fst4sync_nfft2(s->fs);
     nsps = wsjtx_fst4sync_nsps(s->fs);
@@ -173,11 +358,12 @@ int wsjtx_fst4slot_decode(wsjtx_fst4slot_t *s,
     else
         inb1 = 0;
     looping = (nb < 0);
+    dok50 = (iwspr && ndepth == 3);
     ndecodes = 0;
     for (inb = 0; inb <= inb1; inb += inb2) {
         if (looping)
             npct = inb;
-        if (looping)
+        if (looping && !iwspr)
             wsjtx_fst4sync_search_loop(s->fs, iwave, npct,
                 ntol);
         else
@@ -231,44 +417,95 @@ int wsjtx_fst4slot_decode(wsjtx_fst4slot_t *s,
                         best = a;
                 }
                 apmag = best * 1.1f;
-                ntmax = nblock +
-                    wsjtx_fst4ap_npasses(nqso);
-                if (lapcqonly)
-                    ntmax = nblock + 1;
-                if (ndepth == 1)
+                if (iwspr) {
                     ntmax = nblock;
+                } else {
+                    ntmax = nblock +
+                        wsjtx_fst4ap_npasses(nqso);
+                    if (lapcqonly)
+                        ntmax = nblock + 1;
+                    if (ndepth == 1)
+                        ntmax = nblock;
+                }
                 for (itry = 1; itry <= ntmax; itry++) {
                     int iaptype = 0, ntype = 0, nhard = -1;
                     int ok = 0, idupe = 0;
                     float dmin = 0.0f;
 
-                    if (itry <= nblock) {
+                    if (iwspr) {
                         memcpy(llr,
                             llrs + (itry - 1) * 240,
                             sizeof(llr));
-                        memset(apmask, 0, sizeof(apmask));
+                        memset(msg, ' ', sizeof(msg));
+                        ntype = wsjtx_fst4wdecode_decode(
+                            s->wd, llr, 66, 2, 3, m74, cw,
+                            &nhard, &dmin);
+                        if (nhard >= 0) {
+                            if (fst4slot_allzero(cw)) {
+                                nhard = -nhard;
+                                continue;
+                            }
+                            fst4slot_wpack(m74, c77);
+                            ok = wsjtx_jt77code_unpack77(
+                                s->jc, c77, 1, msg);
+                            if (lhash && ok &&
+                                fst4slot_has(msg, "<...>"))
+                                fst4slot_hash22(c77, msg);
+                            if (ok && dok50)
+                                fst4slot_learn(s, msg);
+                        }
+                        if (!ok && dok50) {
+                            ntype =
+                                wsjtx_fst4wdecode_decode(
+                                s->wd, llr, 50, 1, 4, m74,
+                                cw, &nhard, &dmin);
+                            if (fst4slot_allzero(cw)) {
+                                nhard = -nhard;
+                                continue;
+                            }
+                            fst4slot_wpack(m74, c77);
+                            ok = wsjtx_jt77code_unpack77(
+                                s->jc, c77, 1, msg);
+                            if (ok) {
+                                ok = 0;
+                                for (i = 0; i < s->nseen;
+                                    i++) {
+                                    if (fst4slot_has(msg,
+                                        s->seen[i]))
+                                        ok = 1;
+                                }
+                            }
+                        }
                     } else {
-                        memcpy(llr,
-                            llrs + (nblock - 1) * 240,
-                            sizeof(llr));
-                        iaptype = wsjtx_fst4ap_iaptype(nqso,
-                            itry - nblock, lapcqonly);
-                        if (wsjtx_fst4ap_apply(apbits,
-                            iaptype, apmag, llr,
-                            apmask) == 0)
+                        if (itry <= nblock) {
+                            memcpy(llr,
+                                llrs + (itry - 1) * 240,
+                                sizeof(llr));
+                            memset(apmask, 0, sizeof(apmask));
+                        } else {
+                            memcpy(llr,
+                                llrs + (nblock - 1) * 240,
+                                sizeof(llr));
+                            iaptype =
+                                wsjtx_fst4ap_iaptype(nqso,
+                                itry - nblock, lapcqonly);
+                            if (wsjtx_fst4ap_apply(apbits,
+                                iaptype, apmag, llr,
+                                apmask) == 0)
+                                continue;
+                        }
+                        memset(msg, ' ', sizeof(msg));
+                        ntype = wsjtx_fst4decode_decode(
+                            s->dd, llr, 91, 2, 3, apmask,
+                            m101, cw, &nhard, &dmin);
+                        if (fst4slot_allzero(cw)) {
+                            nhard = -nhard;
                             continue;
+                        }
+                        wsjtx_fst4code_unwhiten(m101, c77);
+                        ok = wsjtx_jt77code_unpack77(s->jc,
+                            c77, 1, msg);
                     }
-                    memset(msg, ' ', sizeof(msg));
-                    ntype = wsjtx_fst4decode_decode(s->dd,
-                        llr, 91, 2, 3, apmask, m101, cw,
-                        &nhard, &dmin);
-                    if (fst4slot_allzero(cw)) {
-                        nhard = -nhard;
-                        continue;
-                    }
-                    wsjtx_fst4code_unwhiten(m101, c77);
-                    ok = wsjtx_jt77code_unpack77(s->jc, c77,
-                        1, msg);
                     rep.ijitter = ijitter;
                     rep.itry = itry;
                     rep.iaptype = iaptype;
@@ -291,10 +528,17 @@ int wsjtx_fst4slot_decode(wsjtx_fst4slot_t *s,
                                     msg, 37);
                                 ndecodes++;
                             }
-                            for (i = 0; i < 101; i++)
-                                m8[i] = (int8_t)m101[i];
-                            wsjtx_fst4code_tones(s->fc, m8,
-                                0, itone);
+                            if (iwspr) {
+                                for (i = 0; i < 74; i++)
+                                    m8[i] = (int8_t)m74[i];
+                                wsjtx_fst4code_tones(s->fc,
+                                    m8, 1, itone);
+                            } else {
+                                for (i = 0; i < 101; i++)
+                                    m8[i] = (int8_t)m101[i];
+                                wsjtx_fst4code_tones(s->fc,
+                                    m8, 0, itone);
+                            }
                             wsjtx_fst4decode_snr(ntrperiod,
                                 nsps, s4, itone, cd->sbase,
                                 &xsnr, &nsnr);

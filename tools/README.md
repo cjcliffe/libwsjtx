@@ -39,6 +39,8 @@ Developer utilities, built with the tests:
   (15/30/60/120/300/900/1800), `-d depth` (1-3),
   `-f fqso`, `-r fa,fb`, `-e emedelay`, `-m mycall`,
   `-h hiscall`, `-Q qso`, `-c` (AP CQ-only), `-t ntol`,
-  and `-E nexp` (blanker schedule). Prints sync,
-  integer SNR, time offset, frequency, message, AP
-  type, quality, and period per row.
+  `-E nexp` (blanker schedule), `-W` (FST4W mode),
+  `-S seenfile` (seen calls, one per line), and `-H`
+  (numeric hash print). Prints sync, integer SNR,
+  time offset, frequency, message, AP type, quality,
+  and period per row.

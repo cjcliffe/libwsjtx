@@ -19,3 +19,7 @@ target_compile_options(jt9decode PRIVATE ${WSJTX_STRICT_FLAGS})
 add_executable(fst4decode fst4decode.c)
 target_link_libraries(fst4decode PRIVATE wsjtx wavutil)
 target_compile_options(fst4decode PRIVATE ${WSJTX_STRICT_FLAGS})
+if(MSVC)
+    # fopen is safe and portable here; silence the MSVC-only deprecation.
+    target_compile_definitions(fst4decode PRIVATE _CRT_SECURE_NO_WARNINGS)
+endif()

@@ -35,13 +35,54 @@ static void usage(void)
     fprintf(stderr,
         "usage: fst4decode [-d depth] [-f fqso] [-r fa,fb] "
         "[-e emedelay] [-m mycall] [-h hiscall] [-Q qso] "
-        "[-c] [-t ntol] [-T period] [-E nexp] <file.wav>\n");
+        "[-c] [-t ntol] [-T period] [-E nexp] [-W] "
+        "[-S seenfile] [-H] <file.wav>\n");
+}
+
+static int load_seen(const char *path,
+    const char **seen, int maxseen)
+{
+    static char buf[100][21];
+    char line[256];
+    FILE *f;
+    int n = 0;
+
+    f = fopen(path, "r");
+    if (f == NULL) {
+        fprintf(stderr, "fst4decode: %s: cannot open\n",
+            path);
+        return -1;
+    }
+    while (n < maxseen &&
+        fgets(line, sizeof(line), f) != NULL) {
+        size_t len = strlen(line);
+        int c;
+
+        if (len > 0 && line[len - 1] != '\n' && !feof(f)) {
+            do {
+                c = fgetc(f);
+            } while (c != '\n' && c != EOF);
+        }
+        while (len > 0 && (line[len - 1] == '\n' ||
+            line[len - 1] == '\r'))
+            line[--len] = '\0';
+        if (line[0] == '\0')
+            break;
+        memcpy(buf[n], line, len < 20 ? len : 20);
+        buf[n][len < 20 ? len : 20] = '\0';
+        seen[n] = buf[n];
+        n++;
+    }
+    fclose(f);
+    return n;
 }
 
 int main(int argc, char **argv)
 {
     const char *path = NULL;
     const char *mycall = NULL, *hiscall = NULL;
+    const char *seenpath = NULL;
+    const char *seen[100];
     float *samples = NULL;
     int16_t *iwave = NULL;
     wsjtx_fst4slot_t *slot = NULL;
@@ -50,6 +91,7 @@ int main(int argc, char **argv)
     int fqso = 1500, fa = 100, fb = 3000;
     int depth = 2, nqso = 0, ntol = 10, period = 15;
     int nexp = 768, lapcq = 0, need, i, rc = 1;
+    int iwspr = 0, lhash = 0, nseen = 0;
     float emedelay = 0.0f;
 
     for (i = 1; i < argc; i++) {
@@ -79,6 +121,12 @@ int main(int argc, char **argv)
             period = atoi(argv[++i]);
         } else if (strcmp(argv[i], "-E") == 0 && i + 1 < argc) {
             nexp = atoi(argv[++i]);
+        } else if (strcmp(argv[i], "-W") == 0) {
+            iwspr = 1;
+        } else if (strcmp(argv[i], "-H") == 0) {
+            lhash = 1;
+        } else if (strcmp(argv[i], "-S") == 0 && i + 1 < argc) {
+            seenpath = argv[++i];
         } else if (argv[i][0] != '-' && path == NULL) {
             path = argv[i];
         } else {
@@ -89,6 +137,11 @@ int main(int argc, char **argv)
     if (path == NULL) {
         usage();
         return 1;
+    }
+    if (seenpath != NULL) {
+        nseen = load_seen(seenpath, seen, 100);
+        if (nseen < 0)
+            return 1;
     }
     if (depth < 1 || depth > 3) {
         fprintf(stderr, "fst4decode: bad depth\n");
@@ -170,6 +223,10 @@ int main(int argc, char **argv)
         opts.emedelay = emedelay;
         opts.mycall = mycall;
         opts.hiscall = hiscall;
+        opts.iwspr = iwspr;
+        opts.lprinthash22 = lhash;
+        opts.seen = nseen > 0 ? seen : NULL;
+        opts.nseen = nseen;
         if (wsjtx_fst4slot_decode(slot, iwave, &opts, print_cb,
             NULL, NULL) != 0) {
             fprintf(stderr, "fst4decode: decode failed\n");

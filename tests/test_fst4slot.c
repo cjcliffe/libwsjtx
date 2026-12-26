@@ -145,6 +145,7 @@ static int run_case(wsjtx_jt77code_t *jc, wsjtx_fst4code_t *fc,
         return -1;
     }
     render(jc, fc, w, pcm);
+    memset(&opts, 0, sizeof(opts));
     opts.nutc = w->nutc;
     opts.nqso = w->nqso;
     opts.nfa = w->nfa;
