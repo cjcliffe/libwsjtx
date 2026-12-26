@@ -111,4 +111,24 @@ void wsjtx_synth_jt9w(const int *itone, float f0, float snrdb,
     float xdt, float drift, int nsub, uint32_t seed,
     int16_t *out);
 
+/** FST4 symbol count. Renders take nsec of 15, 30, 60,
+ *  120, 300, 900, or 1800 with caller-provided output of
+ *  nsec * 12000 samples. */
+#define WSJTX_SYNTH_FST4NSYM 160
+
+/** Render one FST4 period from 160 channel tones, values
+ *  0-3: GFSK pulse shaping with BT 2.0, table lookup,
+ *  quarter-symbol envelope ramps, placement at xdt past
+ *  the one-second start (half-second for 15 s),
+ *  unit-variance noise, gain 100, or peak-normalized
+ *  when snrdb exceeds 90. */
+void wsjtx_synth_fst4(const int *itone, int nsec, float f0,
+    float snrdb, float xdt, uint32_t seed, int16_t *out);
+
+/** Two-signal FST4 mix: render each pair at half scale and
+ *  add. Each render gets its own noise realization. */
+void wsjtx_synth_fst4mix(const int *itone1, int nsec, float f1,
+    float snr1, const int *itone2, float f2, float snr2,
+    uint32_t seed, int16_t *out);
+
 #endif
