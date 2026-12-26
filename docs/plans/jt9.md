@@ -2,10 +2,10 @@
 
 Port WSJT-X JT9 to C as `jt9code`/`jt9sync`/`jt9demod`/
 `jt9decode`/`jt9slot`, unit by unit against a gfortran
-oracle. Submode JT9-1 first; the slow submodes ride the
-wideband path and follow as a later unit. The packjt
-message packing is already ported as `jt65code` and is
-reused, not forked.
+oracle. Submode JT9-1 first; the wideband submodes with
+multiplied tone spacing ride the wideband path and
+follow as a later unit. The packjt message packing is
+already ported as `jt65code` and is reused, not forked.
 
 ## Units
 
@@ -63,10 +63,16 @@ reused, not forked.
    error. Verification runs single, weak, mixed,
    narrow, and time-offset inputs through a slot oracle
    comparing row counts and callback rows.
-6. Slow submodes. Port the wideband decode path behind
-   JT9-2, JT9-5, JT9-10, and JT9-30. Verification replays
-   slow-period synth through a slot oracle comparing
-   callback rows.
+6. Wideband submodes. Done in `jt9slot`. The wideband
+   decode path behind submodes 1-3 is ported: sync
+   search with in-place smoothing, Lorentzian peak fit,
+   per-symbol soft symbols, and the single-decode
+   dispatch that reports even on erasure. The reported
+   time offset stays zero, matching the upstream call
+   that passes an expression for it. Verification replays
+   wide-spacing synth through a slot oracle comparing
+   row counts and callback rows over decodes and
+   erasures at each submode.
 
 ## Deferred
 

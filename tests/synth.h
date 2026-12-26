@@ -105,4 +105,10 @@ void wsjtx_synth_jt9mix(const int *itone1, float f1, float snr1,
     const int *itone2, float f2, float snr2, uint32_t seed,
     int16_t *out);
 
+/** Wideband JT9 render: same as wsjtx_synth_jt9 with the
+ *  tone spacing multiplied by 2**nsub. */
+void wsjtx_synth_jt9w(const int *itone, float f0, float snrdb,
+    float xdt, float drift, int nsub, uint32_t seed,
+    int16_t *out);
+
 #endif

@@ -8,6 +8,7 @@
 #include <wsjtx/jt9slot.h>
 #include "synth.h"
 #include "jt9slot_vectors.inc"
+#include "jt9slotw_vectors.inc"
 
 static int fails = 0;
 
@@ -114,6 +115,53 @@ static void slot_case(const char *name, const jt9slot_vec_t *v)
     wsjtx_jt65code_free(code);
 }
 
+static void wslot_case(const char *name,
+    const jt9slotw_vec_t *v)
+{
+    wsjtx_jt65code_t *code = wsjtx_jt65code_alloc();
+    wsjtx_jt9slot_t *s = wsjtx_jt9slot_alloc();
+    wsjtx_jt9slot_opts_t opts;
+    char msgsent[23];
+    int itone[85], itype, rc;
+    char label[64];
+
+    wsjtx_jt9code_gen9(code, v->msg, 0, msgsent, itone, &itype);
+    wsjtx_synth_jt9w(itone, v->f0, v->snr, 0.0f, 0.0f,
+        v->nsub, v->seed, pcm);
+    opts.nfqso = v->nfqso;
+    opts.ntol = v->ntol;
+    opts.nfa = 200;
+    opts.nfsplit = 2700;
+    opts.nfb = 4000;
+    opts.ndepth = 1;
+    opts.nmode = 9;
+    opts.nagain = 0;
+    opts.nsubmode = v->nsub;
+    ngot = 0;
+    rc = wsjtx_jt9slot_decode(s, pcm, WSJTX_SYNTH_N, &opts,
+        collect, NULL);
+    snprintf(label, sizeof(label), "%s rc", name);
+    check(label, rc == 0);
+    snprintf(label, sizeof(label), "%s nrows", name);
+    check(label, ngot == 1);
+    if (ngot == 1) {
+        snprintf(label, sizeof(label), "%s sync", name);
+        check(label, fabsf(got[0].sync - v->sync) <= SYNC_ABS);
+        snprintf(label, sizeof(label), "%s snr", name);
+        check(label, got[0].snr == v->snr_rep);
+        snprintf(label, sizeof(label), "%s dt", name);
+        check(label, fabsf(got[0].dt - v->dt) <= DT_ABS);
+        snprintf(label, sizeof(label), "%s freq", name);
+        check(label, fabsf(got[0].freq - v->freq) <= FREQ_ABS);
+        snprintf(label, sizeof(label), "%s drift", name);
+        check(label, got[0].drift == v->drift);
+        snprintf(label, sizeof(label), "%s msg", name);
+        check(label, memcmp(got[0].msg, v->dec, 22) == 0);
+    }
+    wsjtx_jt9slot_free(s);
+    wsjtx_jt65code_free(code);
+}
+
 int main(void)
 {
     wsjtx_jt9slot_t *s = wsjtx_jt9slot_alloc();
@@ -126,6 +174,12 @@ int main(void)
     slot_case("mixed", &jt9slot_v_mixed);
     slot_case("narrow", &jt9slot_v_narrow);
     slot_case("xdt", &jt9slot_v_xdt);
+    wslot_case("w1s", &jt9slotw_v_w1s);
+    wslot_case("w1n", &jt9slotw_v_w1n);
+    wslot_case("w2s", &jt9slotw_v_w2s);
+    wslot_case("w2n", &jt9slotw_v_w2n);
+    wslot_case("w3s", &jt9slotw_v_w3s);
+    wslot_case("w3n", &jt9slotw_v_w3n);
     memset(&opts, 0, sizeof(opts));
     opts.nfqso = 1500;
     opts.ntol = 20;

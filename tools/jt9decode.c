@@ -35,7 +35,7 @@ int main(int argc, char **argv)
     wsjtx_resample_t *rs = NULL;
     wav_info_t info;
     int nfa = 200, nfb = 4000, nfqso = 1500, ntol = 20;
-    int ndepth = 1, npts, i, rc = 1;
+    int ndepth = 1, nsubmode = 0, npts, i, rc = 1;
 
     for (i = 1; i < argc; i++) {
         if (strcmp(argv[i], "-f") == 0 && i + 1 < argc) {
@@ -50,22 +50,25 @@ int main(int argc, char **argv)
             ntol = atoi(argv[++i]);
         } else if (strcmp(argv[i], "-d") == 0 && i + 1 < argc) {
             ndepth = atoi(argv[++i]);
+        } else if (strcmp(argv[i], "-b") == 0 && i + 1 < argc) {
+            nsubmode = atoi(argv[++i]);
         } else if (argv[i][0] != '-' && path == NULL) {
             path = argv[i];
         } else {
             fprintf(stderr,
                 "usage: jt9decode [-f lo,hi] [-q nfqso] "
-                "[-t ntol] [-d depth] <file.wav>\n");
+                "[-t ntol] [-d depth] [-b submode] <file.wav>\n");
             return 1;
         }
     }
     if (path == NULL) {
         fprintf(stderr,
             "usage: jt9decode [-f lo,hi] [-q nfqso] "
-            "[-t ntol] [-d depth] <file.wav>\n");
+            "[-t ntol] [-d depth] [-b submode] <file.wav>\n");
         return 1;
     }
-    if (ndepth < 1 || ndepth > 3 || ntol < 1 || nfqso < 1) {
+    if (ndepth < 1 || ndepth > 3 || ntol < 1 || nfqso < 1 ||
+        nsubmode < 0 || nsubmode > 3) {
         fprintf(stderr, "jt9decode: bad options\n");
         return 1;
     }
@@ -122,6 +125,7 @@ int main(int argc, char **argv)
         opts.ndepth = ndepth;
         opts.nmode = 9;
         opts.nagain = 0;
+        opts.nsubmode = nsubmode;
         if (wsjtx_jt9slot_decode(slot, id2, npts, &opts,
             print_cb, NULL) != 0) {
             fprintf(stderr,

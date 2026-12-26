@@ -26,7 +26,9 @@ typedef void (*wsjtx_jt9slot_cb)(void *ctx, float sync, int snr,
  *  lower edge in dual mode. ndepth low bits take 1-3.
  *  nmode takes 9, or 65+9 for dual mode. Nonzero
  *  nagain runs the second-pass limits and skips the
- *  second queue. */
+ *  second queue. nsubmode past zero with nmode 9 runs
+ *  the wideband path with tone spacing times 2**nsubmode
+ *  instead of the queue loop. */
 typedef struct {
     int nfqso;
     int ntol;
@@ -36,6 +38,7 @@ typedef struct {
     int ndepth;
     int nmode;
     int nagain;
+    int nsubmode;
 } wsjtx_jt9slot_opts_t;
 
 /** Slot workspace. Holds the stage workspaces, the

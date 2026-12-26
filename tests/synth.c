@@ -525,13 +525,14 @@ void wsjtx_synth_ft4mix(const int *itone1, float f1, float snr1,
     free(sb);
 }
 
-void wsjtx_synth_jt9(const int *itone, float f0, float snrdb,
-    float xdt, float drift, uint32_t seed, int16_t *out)
+static void synth_jt9w(const int *itone, float f0, float snrdb,
+    float xdt, float drift, double dfmult, uint32_t seed,
+    int16_t *out)
 {
     double dt = 1.0 / SYNTH_RATE;
     double twopi = 8.0 * atan(1.0);
     double phi = 0.0;
-    double baud = 12000.0 / WSJTX_SYNTH_JT9NSPS;
+    double baud = 12000.0 / WSJTX_SYNTH_JT9NSPS * dfmult;
     float sig = sqrtf(2.0f * 2500.0f / 6000.0f) *
         powf(10.0f, 0.05f * snrdb);
     double scale = SYNTH_RMS;
@@ -566,6 +567,19 @@ void wsjtx_synth_jt9(const int *itone, float f0, float snrdb,
         if (k >= 1 && k <= WSJTX_SYNTH_N)
             out[k - 1] = (int16_t)synth_quant((float)(scale * v));
     }
+}
+
+void wsjtx_synth_jt9(const int *itone, float f0, float snrdb,
+    float xdt, float drift, uint32_t seed, int16_t *out)
+{
+    synth_jt9w(itone, f0, snrdb, xdt, drift, 1.0, seed, out);
+}
+
+void wsjtx_synth_jt9w(const int *itone, float f0, float snrdb,
+    float xdt, float drift, int nsub, uint32_t seed, int16_t *out)
+{
+    synth_jt9w(itone, f0, snrdb, xdt, drift,
+        (double)(1 << nsub), seed, out);
 }
 
 void wsjtx_synth_jt9mix(const int *itone1, float f1, float snr1,
