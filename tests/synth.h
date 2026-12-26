@@ -131,4 +131,25 @@ void wsjtx_synth_fst4mix(const int *itone1, int nsec, float f1,
     float snr1, const int *itone2, float f2, float snr2,
     uint32_t seed, int16_t *out);
 
+/** WSPR symbol count, samples per symbol at 12 kHz, and
+ *  capture length in samples. */
+#define WSJTX_SYNTH_WSPRNSYM 162
+#define WSJTX_SYNTH_WSPRNSPS 8192
+#define WSJTX_SYNTH_WSPRN (114 * 12000)
+
+/** Render one WSPR capture (WSJTX_SYNTH_WSPRN samples)
+ *  from 162 channel tones, values 0-3: phase-continuous
+ *  4-FSK at f0 Hz, honest snrdb, starting at xdt + 2.0 s
+ *  with LCG noise from seed. snrdb at 90 or more renders
+ *  signal only at full scale, matching the oracle
+ *  simulator convention. */
+void wsjtx_synth_wspr(const int *itone, float f0, float snrdb,
+    float xdt, uint32_t seed, int16_t *out);
+
+/** Two-signal WSPR mix: render each pair at half scale
+ *  and add. Each render gets its own noise realization. */
+void wsjtx_synth_wsprmix(const int *itone1, float f1, float snr1,
+    const int *itone2, float f2, float snr2, uint32_t seed,
+    int16_t *out);
+
 #endif
