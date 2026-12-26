@@ -25,11 +25,13 @@ reused, not forked.
    the chain over a message corpus, plus the at-form
    number parsing and the aliased unscramble the
    simulator's self-test performs.
-2. Sync search. Port the half-symbol spectra and the sync
-   correlation with its dual-metric candidate list.
-   Verification compares spectra, metrics, and candidates
-   against oracle vectors, including silence and
-   dual-signal cases.
+2. Sync search. Done in `jt9sync`. The half-symbol
+   spectra and the sync correlation with its dual-metric
+   candidate peak are ported; display-only spectra
+   outputs stay out. Verification compares row
+   statistics, full metric slices, and peak bins against
+   oracle vectors over strong, weak, noise-dominated,
+   time-offset, and dual-signal inputs.
 3. Demodulation. Port the per-candidate front end:
    downsample, time peak-up, AFC fit, frequency
    correction, symbol spectra, and soft-symbol extraction
