@@ -59,6 +59,7 @@ add_library(wsjtx STATIC
     src/jt65slot.c
     src/jt65sub.c
     src/jt77code.c
+    src/jt9code.c
     src/q65code.c
     src/q65sync.c
     src/q65decode.c

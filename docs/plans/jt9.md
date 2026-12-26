@@ -9,16 +9,22 @@ reused, not forked.
 
 ## Units
 
-0. Oracle and synth. Build the upstream JT9 sources with
-   gfortran outside the product build for truth. Port the
-   modulator to the C test synth so vectors regenerate
-   procedurally; noise only, no fading models for round
-   one.
-1. Message layer. Port entail, the K=32 convolutional
-   encoder, the bit interleaver, bit packing, Gray map,
-   and gen9 tone assembly with sync insertion, including
-   the '@' frequency form. Verification compares tones
-   against the oracle exactly.
+0. Oracle and synth. Done in `tests/synth.c`. The upstream
+   JT9 sources build with gfortran outside the product
+   build for truth. The C test synth renders the JT9-1
+   modulator procedurally from channel tones: honest
+   signal-to-noise ratio, noise only. Verification
+   compares the render sample-exactly against the
+   simulator's noiseless output.
+1. Message layer. Done in `jt9code`. entail, the K=32
+   convolutional encoder, the bit interleaver, bit
+   packing, and gen9 tone assembly with sync insertion
+   are ported, including the '@' frequency form and the
+   check-only short-circuit; packing and the Gray map
+   ride on `jt65code`. Verification pins every stage of
+   the chain over a message corpus, plus the at-form
+   number parsing and the aliased unscramble the
+   simulator's self-test performs.
 2. Sync search. Port the half-symbol spectra and the sync
    correlation with its dual-metric candidate list.
    Verification compares spectra, metrics, and candidates
