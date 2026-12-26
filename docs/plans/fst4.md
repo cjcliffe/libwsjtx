@@ -79,10 +79,19 @@ probe-checks the rest during development.
    channel-OSD, and failure regimes, plus SNR
    vectors.
 
-5. A-priori decode. Port the callsign-derived bit priors
-   and the masked extra passes by QSO state.
-   Verification compares AP-assisted decodes against
-   oracle vectors.
+5. A-priori decode. Done in `fst4ap`. The whitened
+   callsign AP vector from the packed mycall/hiscall
+   RR73 exchange, the QSO-progress pass schedule with
+   CQ-only forcing, and the six pin types with the
+   mycall/hiscall guards are ported; the codec gains a
+   whiten entry for the AP and fixed-hypothesis tables.
+   Verification compares AP vectors over standard,
+   short, and compound calls, the pass schedule, the
+   fixed tables through pin application, direct
+   synthetic-LLR rescue and guard-skip rows with exact
+   codewords, and chained strong-signal rows where
+   right priors converge by BP and wrong priors
+   recover by OSD.
 
 6. Slot driver. Port the blanker schedule loop, the
    candidate loop with time jitter and block retries,

@@ -58,4 +58,9 @@ void wsjtx_fst4code_encode_bits(wsjtx_fst4code_t *f,
 void wsjtx_fst4code_unwhiten(const int *message101,
     char c77[77]);
 
+/** Whiten len 0/1 bits against the rvec window at off
+ *  into +/-1 symbols. off+len must not exceed 77. Pure. */
+void wsjtx_fst4code_whiten(const int *bits, int off, int len,
+    int *pm);
+
 #endif

@@ -479,6 +479,15 @@ void wsjtx_fst4code_unwhiten(const int *message101,
         c77[i] = (char)('0' + ((message101[i] + fst4_rvec[i]) & 1));
 }
 
+void wsjtx_fst4code_whiten(const int *bits, int off, int len,
+    int *pm)
+{
+    int i;
+
+    for (i = 0; i < len; i++)
+        pm[i] = (((bits[i] + fst4_rvec[off + i]) & 1) != 0) ? 1 : -1;
+}
+
 void wsjtx_fst4code_tones(wsjtx_fst4code_t *f,
     const int8_t *msgbits, int iwspr, int *tones)
 {
