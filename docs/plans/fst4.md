@@ -93,12 +93,21 @@ probe-checks the rest during development.
    right priors converge by BP and wrong priors
    recover by OSD.
 
-6. Slot driver. Port the blanker schedule loop, the
-   candidate loop with time jitter and block retries,
-   duplicate suppression, and the decode callback, then
-   add the `fst4decode` WAV tool. Verification replays
-   single, weak, and mixed inputs through a slot oracle
-   comparing callback rows.
+6. Slot driver. Done in `fst4slot` with the
+   `fst4decode` WAV tool. The blanker schedule loop,
+   the candidate loop with time jitter and block
+   retries, the a-priori passes by QSO state,
+   duplicate suppression, and the decode callback are
+   ported, with the blanker-loop near gate riding a
+   loop-search entry on `fst4sync`; weak-signal
+   branches, the Doppler report, and file outputs stay
+   out. The callback sync carries the finder rough
+   SNR and w50 reads 0, where upstream passes
+   uninitialized slots. Verification replays single,
+   weak, mixed, duplicate, noise-only, long-period,
+   and time-shifted inputs comparing callback rows
+   and per-candidate reports, plus depth,
+   blanker-loop, reorder, and QSO-progress variants.
 
 7. FST4W mode. Port the (240,74) codec and the weak-
    signal branches with the reduced-effective-length

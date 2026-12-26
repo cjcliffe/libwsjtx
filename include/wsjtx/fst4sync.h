@@ -44,6 +44,14 @@ int wsjtx_fst4sync_setup(wsjtx_fst4sync_t *s, int ntrperiod,
 void wsjtx_fst4sync_search(wsjtx_fst4sync_t *s,
     const int16_t *iwave, int npct);
 
+/** Full search with the blanker-loop near gate: with a
+ *  nonzero blanker percentage, candidates farther than
+ *  ntol Hz from nfqso skip syncing and drop out. Needs
+ *  setup. Serves the looping slot schedule; fixed
+ *  schedules use the plain search. */
+void wsjtx_fst4sync_search_loop(wsjtx_fst4sync_t *s,
+    const int16_t *iwave, int npct, int ntol);
+
 /** Candidate count and list. */
 int wsjtx_fst4sync_ncand(const wsjtx_fst4sync_t *s);
 const wsjtx_fst4sync_cand_t *wsjtx_fst4sync_cands(

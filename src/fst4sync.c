@@ -877,8 +877,8 @@ static void fst4_sync_search(wsjtx_fst4sync_t *s, float *sbest,
     }
 }
 
-void wsjtx_fst4sync_search(wsjtx_fst4sync_t *s,
-    const int16_t *iwave, int npct)
+static void fst4_search_run(wsjtx_fst4sync_t *s,
+    const int16_t *iwave, int npct, int gate, int ntol)
 {
     float qso;
     int i, j, ic;
@@ -890,6 +890,11 @@ void wsjtx_fst4sync_search(wsjtx_fst4sync_t *s,
         float sbest, fcbest;
         int isbest = 0;
 
+        if (gate && npct != 0 &&
+            fabsf(s->cands[i].freq -
+                ((float)s->nfqso + 1.5f * s->baud)) >
+            (float)ntol)
+            continue;
         fcbest = 0.0f;
         fst4_downsample_run(s, s->cands[i].freq, s->c2);
         fst4_sync_search(s, &sbest, &fcbest, &isbest);
@@ -930,6 +935,18 @@ void wsjtx_fst4sync_search(wsjtx_fst4sync_t *s,
         for (i = 0; i < s->ncand; i++)
             s->cands[i] = tmp[i];
     }
+}
+
+void wsjtx_fst4sync_search(wsjtx_fst4sync_t *s,
+    const int16_t *iwave, int npct)
+{
+    fst4_search_run(s, iwave, npct, 0, 0);
+}
+
+void wsjtx_fst4sync_search_loop(wsjtx_fst4sync_t *s,
+    const int16_t *iwave, int npct, int ntol)
+{
+    fst4_search_run(s, iwave, npct, 1, ntol);
 }
 
 int wsjtx_fst4sync_ncand(const wsjtx_fst4sync_t *s)

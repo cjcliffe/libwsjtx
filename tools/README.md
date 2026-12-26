@@ -33,3 +33,12 @@ Developer utilities, built with the tests:
   `-C contest`, `-Q qso`, and `-c` (AP CQ-only). Prints
   sync, integer SNR, time offset, frequency, message,
   AP type, and quality per row.
+- `fst4decode <file.wav>` — decodes one FST4 slot from a
+  WAV file, resampling to 12 kHz as needed; longer
+  input decodes the first period. Accepts `-T period`
+  (15/30/60/120/300/900/1800), `-d depth` (1-3),
+  `-f fqso`, `-r fa,fb`, `-e emedelay`, `-m mycall`,
+  `-h hiscall`, `-Q qso`, `-c` (AP CQ-only), `-t ntol`,
+  and `-E nexp` (blanker schedule). Prints sync,
+  integer SNR, time offset, frequency, message, AP
+  type, quality, and period per row.
