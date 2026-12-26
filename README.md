@@ -23,6 +23,16 @@ shorthand, and a-priori passes (`jt65code`, `jt65sync`,
 `jt65demod`, `jt65decode`, `jt65slot`, `jt65sub`). Try
 `tools/jt65decode <file.wav>` on a JT65 recording.
 
+### JT9
+
+Full slots decode end to end, narrow and wideband
+submodes: message layer, sync search, per-candidate
+demodulation, Fano decode, and slot orchestration
+(`jt65code`, `jt9code`, `jt9sync`, `jt9demod`,
+`jt9decode`, `jt9slot`). The shared-memory live path
+stays out. Try `tools/jt9decode <file.wav>` on a JT9
+recording.
+
 ### Q65
 
 Submodes A-E decode end to end for 15-300 s periods:
@@ -51,6 +61,17 @@ a-priori setup, subtraction, and slot orchestration
 (`ft4code`, `ft4sync`, `ft4demod`, `ft4ap`, `ft4sub`,
 `ft4slot`). Fox and hound operation stays out. Try
 `tools/ft4decode <file.wav>` on an FT4 recording.
+
+### FST4
+
+Full slots decode end to end for 15-1800 s periods,
+message and FST4W weak-signal modes: message layer,
+sync search, demodulation, LDPC decode, a-priori
+passes, and slot orchestration (`jt77code`, `fst4code`,
+`fst4sync`, `fst4demod`, `fst4decode`, `fst4ap`,
+`fst4slot`, `fst4wdecode`). The Doppler report and
+file outputs stay out. Try `tools/fst4decode
+<file.wav>` on an FST4 recording.
 
 ## Layout
 
