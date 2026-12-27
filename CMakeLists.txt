@@ -99,6 +99,7 @@ add_library(wsjtx STATIC
     src/jt4demod.c
     src/jt4decode.c
     src/jt4slot.c
+    src/echocode.c
     src/msk144code.c
     src/msk144sync.c
     src/msk144demod.c
