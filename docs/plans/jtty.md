@@ -38,11 +38,16 @@ The shared callsign grammar rides on `jt77code`.
    and failure regimes with exact payloads.
 
 3. Sync search. Done in `jttysync`. The analytic
-   front end, the sync search over time and
-   frequency, and the sync-tone gate with the SNR
-   estimate are ported. Verification compares
-   sync rows against oracle vectors over strong,
-   weak, and noise-only inputs.
+   front end, the sync surface with the chirp and
+   full-FFT paths, the channel and candidate
+   search with peak refinement, and the sync-tone
+   gate with the SNR estimate are ported; the
+   memoization caches stay out as pure
+   recomputation. Verification compares pass-1
+   candidate rows through the first in-pass decode
+   against oracle debug rows over strong, weak,
+   noisy, and offset inputs; later rows gate
+   subtracted data and belong to the slot unit.
 
 4. Demodulation. Done in `jttydemod`. The payload
    symbol correlators with half-symbol offsets are
@@ -51,20 +56,26 @@ The shared callsign grammar rides on `jt77code`.
    timing offsets.
 
 5. Frame decode. Done in `jttydecode`. The
-   single-frame driver from sync through gate,
-   correlation, error control, and unpack is
-   ported. Verification replays framed inputs
-   comparing decoded text and scores.
+   candidate decode tail from mixing through
+   correlation, error control, unpack, and the
+   re-encoded SNR is ported. Verification replays
+   framed inputs comparing text, tones, and
+   scores.
 
 6. Slot driver. Done in `jttyslot` with the
    `jttydecode` WAV tool. The stepping loop, the
-   message assembly with continuation and alias
-   rejection, and the decode callback are ported.
-   Verification replays single, multi-frame, and
-   overlapping inputs comparing callback rows.
+   candidate sweep with subtraction and retro
+   passes, the message assembly with continuation
+   and alias rejection, and the decode callback
+   are ported. Verification replays single,
+   multi-frame, and overlapping inputs comparing
+   callback rows.
 
 ## Deferred
 
+- The live single-decode search stays out with
+  live capture; the disk path covers the decode
+  tail.
 - The C++ transmit host, audio capture, and N1MM
   integration stay out; the library covers
   receive and message packing.
