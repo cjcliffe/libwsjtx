@@ -530,7 +530,7 @@ static void wspr_copy(char *dst, size_t cap, const char *src)
     dst[i] = '\0';
 }
 
-static int wspr_unpackcall(int32_t ncall, char *call)
+int wspr_unpackcall(int32_t ncall, char *call)
 {
     static const char c[] = "0123456789ABCDEFGHIJKLMNOP"
         "QRSTUVWXYZ ";
@@ -574,7 +574,7 @@ static int wspr_unpackcall(int32_t ncall, char *call)
     return 1;
 }
 
-static int wspr_unpackgrid(int32_t ngrid, char *grid)
+int wspr_unpackgrid(int32_t ngrid, char *grid)
 {
     static const char c[] = "0123456789ABCDEFGHIJKLMNOP"
         "QRSTUVWXYZ ";
@@ -607,7 +607,7 @@ static int wspr_unpackgrid(int32_t ngrid, char *grid)
     return 1;
 }
 
-static int wspr_unpackpfx(int32_t nprefix, char *call)
+int wspr_unpackpfx(int32_t nprefix, char *call)
 {
     char nc, pfx[4] = { '\0' }, tmpcall[7];
     int i;

@@ -9,6 +9,7 @@
 #include <wsjtx/wsprsync.h>
 #include "synth.h"
 #include "wsprdecode_vectors.inc"
+#include "wsprdecode_osd_vectors.inc"
 
 static int fails = 0;
 
@@ -138,6 +139,76 @@ static void check_direct(const wsprdecdir_vec_t *w)
                 strcmp(call, w->stack.call) == 0);
     }
     snprintf(tag, sizeof(tag), "dir %s stack", w->tag);
+    check(tag, ok);
+}
+
+static void check_osd(const wsprosdrun_vec_t *w)
+{
+    unsigned char sym[162];
+    unsigned char decdata[11];
+    unsigned int metric, cycles, maxnp;
+    int8_t cw[162];
+    char msg[23], call[13];
+    char tag[96];
+    int nhardmin, ret, ok, i, good;
+    float dmin;
+
+    memset(hashtab, 0, sizeof(hashtab));
+    memset(loctab, 0, sizeof(loctab));
+    if (w->seedcall[0] != 0) {
+        uint32_t h = wsjtx_wsprcode_nhash(w->seedcall);
+
+        snprintf(hashtab + h * 13, 13, "%s", w->seedcall);
+        snprintf(loctab + h * 5, 5, "%s", w->seedgrid);
+    }
+    memcpy(sym, w->sym, sizeof(sym));
+    wsjtx_wsprcode_deinterleave(sym);
+    ok = (wsjtx_wsprdecode_osd(sym, w->mask, w->ndepth,
+        cw, &nhardmin, &dmin) == 0);
+    ok &= (nhardmin == w->nhardmin);
+    ok &= (dmin == w->dmin);
+    good = 1;
+    for (i = 0; i < 162; i++)
+        good &= (cw[i] == w->cw[i]);
+    ok &= good;
+    snprintf(tag, sizeof(tag), "osd %s", w->tag);
+    check(tag, ok);
+    for (i = 0; i < 162; i++)
+        sym[i] = (unsigned char)(255 * cw[i]);
+    memset(decdata, 0, sizeof(decdata));
+    ret = wsjtx_wsprdecode_fano(&metric, &cycles, &maxnp,
+        decdata, sym, 81, mettab, 60, 10000);
+    ok = (ret == w->rret && metric == w->rmetric &&
+        cycles == w->rcycles && maxnp == w->rmaxnp &&
+        memcmp(decdata, w->rdata, 11) == 0);
+    ok &= (wsjtx_wsprdecode_osd_accept(decdata, hashtab,
+        loctab) == w->accept);
+    good = wsjtx_wsprdecode_message(decdata, hashtab,
+        loctab, msg, call);
+    ok &= ((good != 0) == (w->rnoprint == 0));
+    if (good != 0)
+        ok &= (strcmp(msg, w->rmsg) == 0 &&
+            strcmp(call, w->rcall) == 0);
+    snprintf(tag, sizeof(tag), "osdretry %s", w->tag);
+    check(tag, ok);
+}
+
+static void check_acc(const wspraccrun_vec_t *w)
+{
+    char tag[96];
+    int ok;
+
+    memset(hashtab, 0, sizeof(hashtab));
+    memset(loctab, 0, sizeof(loctab));
+    if (w->seedcall[0] != 0) {
+        uint32_t h = wsjtx_wsprcode_nhash(w->seedcall);
+
+        snprintf(hashtab + h * 13, 13, "%s", w->seedcall);
+        snprintf(loctab + h * 5, 5, "%s", w->seedgrid);
+    }
+    ok = (wsjtx_wsprdecode_osd_accept(w->data, hashtab,
+        loctab) == w->accept);
+    snprintf(tag, sizeof(tag), "acc %s", w->tag);
     check(tag, ok);
 }
 
@@ -288,6 +359,10 @@ int main(void)
             check(tag, ok);
         }
     }
+    for (v = 0; v < wsprosdrun_nvec; v++)
+        check_osd(&wsprosdrun_vec[v]);
+    for (v = 0; v < wspraccrun_nvec; v++)
+        check_acc(&wspraccrun_vec[v]);
     free(stackbuf);
     wsjtx_wsprsync_free(s);
     if (fails == 0)

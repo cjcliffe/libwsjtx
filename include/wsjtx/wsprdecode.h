@@ -56,6 +56,23 @@ int wsjtx_wsprdecode_message(const unsigned char *decdata,
 unsigned int wsjtx_wsprdecode_hard_errors(
     const unsigned char *symbols, const int *tones);
 
+/** OSD retry over deinterleaved soft symbols. symbols
+ *  holds 162 bytes and apmask 162 bytes of a-priori
+ *  mask. ndepth selects the search order. Returns the
+ *  best codeword in cw with its hard-error count and
+ *  distance. Returns 0 on success, -1 on allocation
+ *  failure. */
+int wsjtx_wsprdecode_osd(const unsigned char *symbols,
+    const unsigned char *apmask, int ndepth, int8_t *cw,
+    int *nhardmin, float *dmin);
+
+/** Hash-gated OSD accept over decoder bytes. decdata
+ *  holds 11 bytes, zero-padded past decoder output.
+ *  Returns nonzero when the bytes unpack to a
+ *  table-known call. */
+int wsjtx_wsprdecode_osd_accept(const unsigned char *decdata,
+    const char *hashtab, const char *loctab);
+
 #ifdef __cplusplus
 }
 #endif

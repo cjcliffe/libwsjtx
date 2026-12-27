@@ -6,6 +6,7 @@
 #include <string.h>
 #include <wsjtx/wsprcode.h>
 #include <wsjtx/wsprdecode.h>
+#include "wsprcode_int.h"
 
 /* Sequential decode absorbed from WSJT-X lib/wsprd/fano.c,
  * lib/wsprd/jelinek.c, and the metric setup in
@@ -350,4 +351,647 @@ unsigned int wsjtx_wsprdecode_hard_errors(
             1);
     }
     return nerrors;
+}
+
+#define WSPR_OSD_N 162
+#define WSPR_OSD_K 50
+
+static const int8_t wspr_osd_gg[64] = {
+    1, 1, 0, 1, 0, 1, 0, 0, 1, 0, 0, 0, 1, 1, 0, 0,
+    1, 0, 1, 0, 0, 1, 0, 1, 1, 1, 0, 1, 1, 0, 0, 0,
+    0, 1, 0, 0, 0, 0, 0, 0, 1, 0, 0, 1, 1, 1, 1, 0,
+    0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 1, 1, 1, 1, 1, 1
+};
+
+static void wspr_indexx(const float *arr0, int n,
+    int *indx0)
+{
+    float arr[WSPR_OSD_N + 1];
+    int indx[WSPR_OSD_N + 1];
+    int istack[51];
+    int i, indxt, ir, itemp, j, jstack, k, l;
+    float a;
+
+    for (j = 1; j <= n; j++)
+        indx[j] = j;
+    for (j = 0; j < n; j++)
+        arr[j + 1] = arr0[j];
+    jstack = 0;
+    l = 1;
+    ir = n;
+loop:
+    if (ir - l < 7) {
+        for (j = l + 1; j <= ir; j++) {
+            indxt = indx[j];
+            a = arr[indxt];
+            for (i = j - 1; i >= 1; i--) {
+                if (arr[indx[i]] <= a)
+                    break;
+                indx[i + 1] = indx[i];
+            }
+            if (i < 1)
+                i = 0;
+            indx[i + 1] = indxt;
+        }
+        if (jstack == 0) {
+            for (j = 0; j < n; j++)
+                indx0[j] = indx[j + 1] - 1;
+            return;
+        }
+        ir = istack[jstack];
+        l = istack[jstack - 1];
+        jstack -= 2;
+    } else {
+        k = (l + ir) / 2;
+        itemp = indx[k];
+        indx[k] = indx[l + 1];
+        indx[l + 1] = itemp;
+        if (arr[indx[l + 1]] > arr[indx[ir]]) {
+            itemp = indx[l + 1];
+            indx[l + 1] = indx[ir];
+            indx[ir] = itemp;
+        }
+        if (arr[indx[l]] > arr[indx[ir]]) {
+            itemp = indx[l];
+            indx[l] = indx[ir];
+            indx[ir] = itemp;
+        }
+        if (arr[indx[l + 1]] > arr[indx[l]]) {
+            itemp = indx[l + 1];
+            indx[l + 1] = indx[l];
+            indx[l] = itemp;
+        }
+        i = l + 1;
+        j = ir;
+        indxt = indx[l];
+        a = arr[indxt];
+part:
+        i++;
+        if (arr[indx[i]] < a)
+            goto part;
+scan:
+        j--;
+        if (arr[indx[j]] > a)
+            goto scan;
+        if (j < i)
+            goto done;
+        itemp = indx[i];
+        indx[i] = indx[j];
+        indx[j] = itemp;
+        goto part;
+done:
+        indx[l] = indx[j];
+        indx[j] = indxt;
+        jstack += 2;
+        if (jstack > 50)
+            abort();
+        if (ir - i + 1 >= j - l) {
+            istack[jstack] = ir;
+            istack[jstack - 1] = i;
+            ir = j - 1;
+        } else {
+            istack[jstack] = j - 1;
+            istack[jstack - 1] = l;
+            l = i;
+        }
+    }
+    goto loop;
+}
+
+static void wspr_mrbencode(const int8_t *me, int8_t *codeword,
+    int8_t g2[WSPR_OSD_N][WSPR_OSD_K])
+{
+    int i, r;
+
+    for (r = 0; r < WSPR_OSD_N; r++)
+        codeword[r] = 0;
+    for (i = 0; i < WSPR_OSD_K; i++) {
+        if (me[i] == 1) {
+            for (r = 0; r < WSPR_OSD_N; r++)
+                codeword[r] = (int8_t)(codeword[r] ^
+                    g2[r][i]);
+        }
+    }
+}
+
+static void wspr_nextpat(int8_t *mi, int k, int iorder,
+    int *iflag)
+{
+    int8_t ms[WSPR_OSD_K];
+    int ind = -1;
+    int i, nz;
+
+    for (i = 0; i < k - 1; i++) {
+        if (mi[i] == 0 && mi[i + 1] == 1)
+            ind = i;
+    }
+    if (ind < 0) {
+        *iflag = ind;
+        return;
+    }
+    for (i = 0; i < k; i++)
+        ms[i] = 0;
+    for (i = 0; i < ind; i++)
+        ms[i] = mi[i];
+    ms[ind] = 1;
+    ms[ind + 1] = 0;
+    if (ind + 1 < k - 1) {
+        int s = 0;
+
+        for (i = 0; i < k; i++)
+            s += ms[i];
+        nz = iorder - s;
+        for (i = k - nz; i < k; i++)
+            ms[i] = 1;
+    }
+    for (i = 0; i < k; i++)
+        mi[i] = ms[i];
+    for (i = 0; i < k; i++) {
+        if (mi[i] == 1) {
+            *iflag = i;
+            return;
+        }
+    }
+}
+
+struct wspr_osdboxes {
+    int indexes[4001][2];
+    int fp[525001];
+    int np[4001];
+    int lastpat;
+    int inext;
+};
+
+static void wspr_boxit(struct wspr_osdboxes *b,
+    const int8_t *e2, int ntau, int npindex, int i1,
+    int i2)
+{
+    int ipat = 0;
+    int ip, i;
+
+    b->indexes[npindex][0] = i1;
+    b->indexes[npindex][1] = i2;
+    for (i = 0; i < ntau; i++) {
+        if (e2[i] == 1)
+            ipat += 1 << (ntau - 1 - i);
+    }
+    ip = b->fp[ipat];
+    if (ip == -1) {
+        b->fp[ipat] = npindex;
+    } else {
+        while (b->np[ip] != -1)
+            ip = b->np[ip];
+        b->np[ip] = npindex;
+    }
+}
+
+static void wspr_fetchit(struct wspr_osdboxes *b,
+    const int8_t *e2, int ntau, int *i1, int *i2)
+{
+    int ipat = 0;
+    int idx, i;
+
+    for (i = 0; i < ntau; i++) {
+        if (e2[i] == 1)
+            ipat += 1 << (ntau - 1 - i);
+    }
+    idx = b->fp[ipat];
+    if (b->lastpat != ipat && idx > 0) {
+        *i1 = b->indexes[idx][0];
+        *i2 = b->indexes[idx][1];
+        b->inext = b->np[idx];
+    } else if (b->lastpat == ipat && b->inext > 0) {
+        *i1 = b->indexes[b->inext][0];
+        *i2 = b->indexes[b->inext][1];
+        b->inext = b->np[b->inext];
+    } else {
+        *i1 = -1;
+        *i2 = -1;
+        b->inext = -1;
+    }
+    b->lastpat = ipat;
+}
+
+int wsjtx_wsprdecode_osd(const unsigned char *symbols,
+    const unsigned char *apmask, int ndepth, int8_t *cw,
+    int *nhardmin, float *dmin)
+{
+    int8_t gen[WSPR_OSD_K][WSPR_OSD_N];
+    int8_t genmrb[WSPR_OSD_K][WSPR_OSD_N];
+    int8_t g2[WSPR_OSD_N][WSPR_OSD_K];
+    int8_t m0[WSPR_OSD_K];
+    int8_t me[WSPR_OSD_K];
+    int8_t mi[WSPR_OSD_K];
+    int8_t misub[WSPR_OSD_K];
+    int8_t e2sub[WSPR_OSD_N - WSPR_OSD_K];
+    int8_t e2[WSPR_OSD_N - WSPR_OSD_K];
+    int8_t ui[WSPR_OSD_N - WSPR_OSD_K];
+    int8_t r2pat[WSPR_OSD_N - WSPR_OSD_K];
+    int8_t apmaskr[WSPR_OSD_N];
+    int8_t hdec[WSPR_OSD_N];
+    int8_t c0[WSPR_OSD_N];
+    int8_t ce[WSPR_OSD_N];
+    int indices[WSPR_OSD_N];
+    int indx[WSPR_OSD_N];
+    float rx[WSPR_OSD_N];
+    float absrx[WSPR_OSD_N];
+    int nord = 1, npre1 = 0, npre2 = 0;
+    int nt = 66, ntheta = 16, ntau = 0;
+    int i, j, r, t, k, id, icol, ii, itmp;
+    int iorder, iflag, iend, n1, nd1Kpt;
+    int i1, i2, ntotal, nh;
+    float d1, dd;
+
+    for (r = 0; r < WSPR_OSD_K; r++) {
+        for (j = 0; j < WSPR_OSD_N; j++)
+            gen[r][j] = 0;
+    }
+    for (j = 0; j < 64; j++)
+        gen[0][j] = wspr_osd_gg[j];
+    for (r = 1; r < WSPR_OSD_K; r++) {
+        for (j = 0; j < WSPR_OSD_N; j++)
+            gen[r][j] =
+                gen[r - 1][(j + WSPR_OSD_N - 2) %
+                WSPR_OSD_N];
+    }
+    for (i = 0; i < WSPR_OSD_N; i++) {
+        rx[i] = ((float)symbols[i] - 128.0f) / 127.0f;
+        apmaskr[i] = (int8_t)apmask[i];
+        hdec[i] = (int8_t)(rx[i] >= 0.0f ? 1 : 0);
+        absrx[i] = fabsf(rx[i]);
+    }
+    wspr_indexx(absrx, WSPR_OSD_N, indx);
+    for (i = 0; i < WSPR_OSD_N; i++) {
+        int col = indx[WSPR_OSD_N - 1 - i];
+
+        for (r = 0; r < WSPR_OSD_K; r++)
+            genmrb[r][i] = gen[r][col];
+        indices[i] = col;
+    }
+    for (id = 0; id < WSPR_OSD_K; id++) {
+        for (icol = id; icol <= WSPR_OSD_K + 19; icol++) {
+            if (genmrb[id][icol] == 1) {
+                if (icol != id) {
+                    for (r = 0; r < WSPR_OSD_K; r++) {
+                        int8_t tp = genmrb[r][id];
+
+                        genmrb[r][id] = genmrb[r][icol];
+                        genmrb[r][icol] = tp;
+                    }
+                    itmp = indices[id];
+                    indices[id] = indices[icol];
+                    indices[icol] = itmp;
+                }
+                for (ii = 0; ii < WSPR_OSD_K; ii++) {
+                    if (ii != id && genmrb[ii][id] == 1) {
+                        for (j = 0; j < WSPR_OSD_N; j++)
+                            genmrb[ii][j] = (int8_t)(
+                                genmrb[ii][j] ^
+                                genmrb[id][j]);
+                    }
+                }
+                break;
+            }
+        }
+    }
+    for (i = 0; i < WSPR_OSD_N; i++) {
+        for (j = 0; j < WSPR_OSD_K; j++)
+            g2[i][j] = genmrb[j][i];
+    }
+    {
+        int8_t th[WSPR_OSD_N];
+        float trx[WSPR_OSD_N];
+        float tax[WSPR_OSD_N];
+        int8_t tmap[WSPR_OSD_N];
+
+        for (i = 0; i < WSPR_OSD_N; i++) {
+            th[i] = hdec[i];
+            trx[i] = rx[i];
+            tax[i] = absrx[i];
+            tmap[i] = apmaskr[i];
+        }
+        for (i = 0; i < WSPR_OSD_N; i++) {
+            int col = indices[i];
+
+            hdec[i] = th[col];
+            rx[i] = trx[col];
+            absrx[i] = tax[col];
+            apmaskr[i] = tmap[col];
+        }
+    }
+    for (i = 0; i < WSPR_OSD_K; i++)
+        m0[i] = hdec[i];
+    wspr_mrbencode(m0, c0, g2);
+    nh = 0;
+    dd = 0.0f;
+    for (i = 0; i < WSPR_OSD_N; i++) {
+        int x = c0[i] ^ hdec[i];
+
+        nh += x;
+        dd += (float)x * absrx[i];
+    }
+    *nhardmin = nh;
+    *dmin = dd;
+    for (i = 0; i < WSPR_OSD_N; i++)
+        cw[i] = c0[i];
+    if (ndepth > 0) {
+        if (ndepth > 5)
+            ndepth = 5;
+        if (ndepth == 1) {
+            nord = 1;
+            npre1 = 0;
+            npre2 = 0;
+            nt = 66;
+            ntheta = 16;
+        } else if (ndepth == 2) {
+            nord = 1;
+            npre1 = 1;
+            npre2 = 0;
+            nt = 66;
+            ntheta = 22;
+            ntau = 16;
+        } else if (ndepth == 3) {
+            nord = 1;
+            npre1 = 1;
+            npre2 = 1;
+            nt = 66;
+            ntheta = 22;
+            ntau = 16;
+        } else if (ndepth == 4) {
+            nord = 2;
+            npre1 = 1;
+            npre2 = 1;
+            nt = 66;
+            ntheta = 22;
+            ntau = 16;
+        } else if (ndepth == 5) {
+            nord = 3;
+            npre1 = 1;
+            npre2 = 1;
+            nt = 66;
+            ntheta = 22;
+            ntau = 16;
+        }
+        for (iorder = 1; iorder <= nord; iorder++) {
+            for (i = 0; i < WSPR_OSD_K - iorder; i++)
+                misub[i] = 0;
+            for (i = WSPR_OSD_K - iorder; i < WSPR_OSD_K;
+                i++)
+                misub[i] = 1;
+            iflag = WSPR_OSD_K - iorder;
+            while (iflag >= 0) {
+                if (iorder == nord && npre1 == 0)
+                    iend = iflag;
+                else
+                    iend = 0;
+                d1 = 0.0f;
+                for (n1 = iflag; n1 >= iend; n1--) {
+                    int skip = 0;
+
+                    for (i = 0; i < WSPR_OSD_K; i++)
+                        mi[i] = misub[i];
+                    mi[n1] = 1;
+                    for (i = 0; i < WSPR_OSD_K; i++) {
+                        if ((apmaskr[i] & mi[i]) == 1) {
+                            skip = 1;
+                            break;
+                        }
+                    }
+                    if (skip)
+                        continue;
+                    for (i = 0; i < WSPR_OSD_K; i++)
+                        me[i] = (int8_t)(m0[i] ^ mi[i]);
+                    if (n1 == iflag) {
+                        wspr_mrbencode(me, ce, g2);
+                        for (t = 0;
+                            t < WSPR_OSD_N - WSPR_OSD_K;
+                            t++) {
+                            e2sub[t] = (int8_t)(
+                                ce[WSPR_OSD_K + t] ^
+                                hdec[WSPR_OSD_K + t]);
+                            e2[t] = e2sub[t];
+                        }
+                        nd1Kpt = 1;
+                        for (t = 0; t < nt; t++)
+                            nd1Kpt += e2sub[t];
+                        d1 = 0.0f;
+                        for (k = 0; k < WSPR_OSD_K; k++)
+                            d1 += (float)(me[k] ^
+                                hdec[k]) * absrx[k];
+                    } else {
+                        for (t = 0;
+                            t < WSPR_OSD_N - WSPR_OSD_K;
+                            t++)
+                            e2[t] = (int8_t)(e2sub[t] ^
+                                g2[WSPR_OSD_K + t][n1]);
+                        nd1Kpt = 2;
+                        for (t = 0; t < nt; t++)
+                            nd1Kpt += e2[t];
+                    }
+                    if (nd1Kpt <= ntheta) {
+                        float ds;
+
+                        wspr_mrbencode(me, ce, g2);
+                        if (n1 == iflag) {
+                            ds = 0.0f;
+                            for (t = 0;
+                                t < WSPR_OSD_N -
+                                WSPR_OSD_K;
+                                t++)
+                                ds += (float)e2sub[t] *
+                                    absrx[WSPR_OSD_K +
+                                    t];
+                            dd = d1 + ds;
+                        } else {
+                            ds = 0.0f;
+                            for (t = 0;
+                                t < WSPR_OSD_N -
+                                WSPR_OSD_K;
+                                t++)
+                                ds += (float)e2[t] *
+                                    absrx[WSPR_OSD_K +
+                                    t];
+                            dd = d1 + (float)(ce[n1] ^
+                                hdec[n1]) * absrx[n1] +
+                                ds;
+                        }
+                        if (dd < *dmin) {
+                            *dmin = dd;
+                            for (i = 0; i < WSPR_OSD_N;
+                                i++)
+                                cw[i] = ce[i];
+                            nh = 0;
+                            for (i = 0; i < WSPR_OSD_N;
+                                i++)
+                                nh += ce[i] ^ hdec[i];
+                            *nhardmin = nh;
+                        }
+                    }
+                }
+                wspr_nextpat(misub, WSPR_OSD_K, iorder,
+                    &iflag);
+            }
+        }
+        if (npre2 == 1) {
+            struct wspr_osdboxes *b =
+                (struct wspr_osdboxes *)malloc(
+                    sizeof(struct wspr_osdboxes));
+
+            if (b == NULL)
+                return -1;
+            memset(b, 0xff, sizeof(struct wspr_osdboxes));
+            ntotal = 0;
+            for (i1 = WSPR_OSD_K - 1; i1 >= 0; i1--) {
+                for (i2 = i1 - 1; i2 >= 0; i2--) {
+                    ntotal++;
+                    for (t = 0; t < ntau; t++)
+                        mi[t] = (int8_t)(
+                            g2[WSPR_OSD_K + t][i1] ^
+                            g2[WSPR_OSD_K + t][i2]);
+                    wspr_boxit(b, mi, ntau, ntotal, i1,
+                        i2);
+                }
+            }
+            b->lastpat = -1;
+            for (i = 0; i < WSPR_OSD_K - nord; i++)
+                misub[i] = 0;
+            for (i = WSPR_OSD_K - nord; i < WSPR_OSD_K;
+                i++)
+                misub[i] = 1;
+            iflag = WSPR_OSD_K - nord;
+            while (iflag >= 0) {
+                for (i = 0; i < WSPR_OSD_K; i++)
+                    me[i] = (int8_t)(m0[i] ^ misub[i]);
+                wspr_mrbencode(me, ce, g2);
+                for (t = 0; t < WSPR_OSD_N - WSPR_OSD_K;
+                    t++)
+                    e2sub[t] = (int8_t)(
+                        ce[WSPR_OSD_K + t] ^
+                        hdec[WSPR_OSD_K + t]);
+                for (i2 = 0; i2 <= ntau; i2++) {
+                    for (t = 0; t < WSPR_OSD_N -
+                        WSPR_OSD_K;
+                        t++)
+                        ui[t] = 0;
+                    if (i2 > 0)
+                        ui[i2 - 1] = 1;
+                    for (t = 0; t < WSPR_OSD_N -
+                        WSPR_OSD_K;
+                        t++)
+                        r2pat[t] = (int8_t)(e2sub[t] ^
+                            ui[t]);
+                    for (;;) {
+                        int in1, in2;
+
+                        wspr_fetchit(b, r2pat, ntau,
+                            &in1, &in2);
+                        if (in1 < 0 || in2 < 0)
+                            break;
+                        for (i = 0; i < WSPR_OSD_K; i++)
+                            mi[i] = misub[i];
+                        mi[in1] = 1;
+                        mi[in2] = 1;
+                        {
+                            int s = 0;
+                            int bad = 0;
+
+                            for (i = 0; i < WSPR_OSD_K;
+                                i++) {
+                                s += mi[i];
+                                if ((apmaskr[i] &
+                                    mi[i]) == 1)
+                                    bad = 1;
+                            }
+                            if (s <
+                                nord + npre1 + npre2 ||
+                                bad)
+                                break;
+                        }
+                        for (i = 0; i < WSPR_OSD_K; i++)
+                            me[i] = (int8_t)(m0[i] ^
+                                mi[i]);
+                        wspr_mrbencode(me, ce, g2);
+                        dd = 0.0f;
+                        for (i = 0; i < WSPR_OSD_N; i++)
+                            dd += (float)(ce[i] ^
+                                hdec[i]) * absrx[i];
+                        if (dd < *dmin) {
+                            *dmin = dd;
+                            for (i = 0; i < WSPR_OSD_N;
+                                i++)
+                                cw[i] = ce[i];
+                            nh = 0;
+                            for (i = 0; i < WSPR_OSD_N;
+                                i++)
+                                nh += ce[i] ^ hdec[i];
+                            *nhardmin = nh;
+                        }
+                    }
+                }
+                wspr_nextpat(misub, WSPR_OSD_K, nord,
+                    &iflag);
+            }
+            free(b);
+        }
+    }
+    {
+        int8_t tmp[WSPR_OSD_N];
+
+        for (i = 0; i < WSPR_OSD_N; i++)
+            tmp[i] = cw[i];
+        for (i = 0; i < WSPR_OSD_N; i++)
+            cw[indices[i]] = tmp[i];
+    }
+    return 0;
+}
+
+int wsjtx_wsprdecode_osd_accept(const unsigned char *decdata,
+    const char *hashtab, const char *loctab)
+{
+    int8_t message[11];
+    char callsign[13];
+    char grid[5];
+    int32_t n1, n2;
+    int n3, nadd, nu, ntype, ihash, itype, i;
+
+    for (i = 0; i < 11; i++) {
+        if (decdata[i] > 127)
+            message[i] = (int8_t)(decdata[i] - 256);
+        else
+            message[i] = (int8_t)decdata[i];
+    }
+    memset(callsign, 0, sizeof(callsign));
+    memset(grid, 0, sizeof(grid));
+    wsjtx_wsprcode_unpack50(message, &n1, &n2);
+    if (!wspr_unpackcall(n1, callsign))
+        return 0;
+    callsign[12] = 0;
+    if (!wspr_unpackgrid(n2, grid))
+        return 0;
+    grid[4] = 0;
+    ntype = (int)((n2 & 127) - 64);
+    if (ntype >= 0 && ntype <= 62) {
+        nu = ntype % 10;
+        itype = 1;
+        if (!(nu == 0 || nu == 3 || nu == 7)) {
+            nadd = nu;
+            if (nu > 3)
+                nadd = nu - 3;
+            if (nu > 7)
+                nadd = nu - 7;
+            n3 = (int)(n2 / 128 + 32768 * (nadd - 1));
+            if (!wspr_unpackpfx(n3, callsign))
+                return 0;
+            itype = 2;
+        }
+        ihash = (int)wsjtx_wsprcode_nhash(callsign);
+        if (strncmp(hashtab + ihash * 13, callsign, 13) ==
+            0) {
+            if ((itype == 1 &&
+                strncmp(loctab + ihash * 5, grid, 5) ==
+                0) || itype == 2)
+                return 1;
+        }
+    }
+    return 0;
 }
