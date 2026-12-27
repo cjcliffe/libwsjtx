@@ -65,4 +65,16 @@ void wsjtx_mod_fsk_tx(const int *itone, int nsym,
     int nsps, double fsample, double spacing,
     double f0, wsjtx_complex_f *out);
 
+/** Kernel GFSK render, constant-pulse narrow path:
+ *  tones are nsym entries; carrier is the angular
+ *  step per sample; out takes nframe samples. */
+void wsjtx_mod_kernel_render(wsjtx_mod_t *m,
+    const int *tones, int nsym, int nss,
+    double carrier, wsjtx_complex_f *out, int nframe);
+
+/** Complex raised-cosine ramp over length samples
+ *  from start. */
+void wsjtx_mod_ramp_c(wsjtx_complex_f *w, int start,
+    int length, float denom, float direction);
+
 #endif
