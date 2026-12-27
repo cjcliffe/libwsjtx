@@ -10,21 +10,24 @@ difference, the test vectors pin the accepted behavior.
 - `src/<mode>.c` — implementation; no platform headers
 - `tests/test_<mode>.c` — registered with CTest, following
   `tests/README.md`
-- `vectors/<mode>/` — reference audio plus expected transcripts
+- `tests/<mode>_vectors.inc` — trimmed reference vectors committed
+  beside the test; the full batteries regenerate them in
+  temporary directories
 - Upstream credit in every ported file: the WSJT-X authors, the source
   file, and the release it was ported from
-- A bullet in this guide's mode list naming the upstream source
+- A section in the README status naming the modules and what
+  stays out
 
 ## Reference vectors
 
-One subdirectory per mode under `vectors/`. Each case is a pair:
-
-- `<name>.wav` — 16-bit PCM mono at the mode's canonical sample rate
-- `<name>.txt` — the exact expected decoder output, produced by the
-  upstream WSJT-X release
-
-The shared test helper (`tests/wav.c`) reads reference audio, and
-`tools/wavinfo` inspects a vector from the command line.
+Each case renders procedurally: the shared test synth in
+`tests/synth.c` implements the modulator, and both the
+oracle-side generator and the suite render from it so both
+sides see identical samples. Trimmed vectors ship as
+committed `.inc` files beside the tests; the oracle itself
+never enters the repository. The shared test helper
+(`tests/wav.c`) reads reference audio, and `tools/wavinfo`
+inspects a vector from the command line.
 
 ## Test bar
 
@@ -36,4 +39,6 @@ match the port.
 
 ## Modes
 
-No modes ported yet.
+All planned modes are ported; the README status names each
+module set. `sync.md` records the deliberate deviations a
+re-diff against upstream would flag.

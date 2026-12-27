@@ -17,8 +17,8 @@
   not what the code already says.
 - Tests: every module ships a `tests/test_<module>.c`. Foundation
   modules verify against synthetic signals with known answers;
-  decoder modules verify against reference vectors in
-  `vectors/<module>/`.
+  decoder modules verify against reference vectors committed
+  as `.inc` files beside the tests.
 - License: new files carry an SPDX GPL-3.0-or-later header. Ported
   files additionally credit the upstream WSJT-X authors and name the
   upstream source file and release they were ported from.

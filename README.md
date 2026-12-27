@@ -153,8 +153,8 @@ simulator drift terms stay out.
 - `external/` — pristine third-party sources with license and version pin
 - `tests/` — test programs registered with CTest
 - `tools/` — developer utilities built with the tests
-- `vectors/` — reference audio and expected decoder output
-- `docs/` — usage guide, API conventions, and porting notes
+- `docs/` — usage guide, API conventions, per-mode guide,
+  and porting and upstream-sync notes
 
 ## Build
 
