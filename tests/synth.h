@@ -207,6 +207,20 @@ void wsjtx_synth_echo(const int *itone, float f0, float fdop,
     float snrdb, int ndf, float fspread, uint32_t seed,
     int16_t *out);
 
+#define WSJTX_SYNTH_JTTYNSPS 384
+#define WSJTX_SYNTH_JTTYFRAME 59
+
+/** Render JTTY 4-GFSK with BT 2.0 from nsym channel
+ *  tones, values 0-3, at nsps samples per symbol and
+ *  f0 Hz with honest snrdb: cosine ramps over the
+ *  first and last nsps/8 samples, the wave placed
+ *  xdt seconds into nout samples of LCG noise from
+ *  seed scaled to rms 100, or peak-normalized when
+ *  snrdb reaches 90. */
+void wsjtx_synth_jtty(const int *itone, int nsym, int nsps,
+    float f0, float snrdb, float xdt, uint32_t seed,
+    int16_t *out, int nout);
+
 #define WSJTX_SYNTH_MSK40NSYM 40
 
 /** Render one MSK144 capture with nframes back-to-back
