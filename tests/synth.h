@@ -193,6 +193,20 @@ void wsjtx_synth_msk144(const int *itone, int nframes,
     float f0, float snrdb, float xdt, uint32_t seed,
     int16_t *out);
 
+#define WSJTX_SYNTH_ECHON (6 * 4096)
+#define WSJTX_SYNTH_ECHONSPS 4096
+
+/** Render one EchoCall capture (WSJTX_SYNTH_ECHON
+ *  samples) with six tones from itone channel
+ *  symbols, values 0-36, at f0 plus fdop Hz plus
+ *  symbol times ndf, honest snrdb, with LCG noise
+ *  from seed scaled to rms 100, and the parameter
+ *  block up front. snrdb at 90 or more renders
+ *  signal only at full scale. */
+void wsjtx_synth_echo(const int *itone, float f0, float fdop,
+    float snrdb, int ndf, float fspread, uint32_t seed,
+    int16_t *out);
+
 #define WSJTX_SYNTH_MSK40NSYM 40
 
 /** Render one MSK144 capture with nframes back-to-back

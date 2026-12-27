@@ -946,6 +946,66 @@ void wsjtx_synth_msk144(const int *itone, int nframes, float f0,
     }
 }
 
+void wsjtx_synth_echo(const int *itone, float f0, float fdop,
+    float snrdb, int ndf, float fspread, uint32_t seed,
+    int16_t *out)
+{
+    double twopi = 8.0 * atan(1.0);
+    double dt = 1.0 / SYNTH_RATE;
+    double phi = 0.0;
+    float sig = sqrtf(2.0f * 2500.0f / 6000.0f) *
+        powf(10.0f, 0.05f * snrdb);
+    int n, j;
+
+    if (snrdb >= 90.0f)
+        sig = 1.0f;
+    synth_lcg = seed;
+    n = 0;
+    for (j = 0; j < 6; j++) {
+        double freq = (double)f0 + (double)fdop +
+            (double)(itone[j] * ndf);
+        double dphi = twopi * freq * dt;
+        int i;
+
+        for (i = 0; i < WSJTX_SYNTH_ECHONSPS; i++) {
+            float xphi, v;
+
+            phi += dphi;
+            if (phi > twopi)
+                phi -= twopi;
+            xphi = (float)phi;
+            v = sig * sinf(xphi);
+            if (snrdb < 90.0f) {
+                v += synth_noise();
+                out[n++] =
+                    (int16_t)synth_quant(100.0f * v);
+            } else {
+                out[n++] =
+                    (int16_t)synth_quant(32767.0f * v);
+            }
+        }
+    }
+    {
+        int32_t ndop = (int32_t)(fdop >= 0.0f ? fdop + 0.5f :
+            fdop - 0.5f);
+        int32_t ndopaudio = 0;
+        int32_t nfrit = 0;
+        float f1 = f0 + fdop;
+        float fs = fspread;
+        int32_t nd = ndf;
+        int i;
+
+        memcpy(out, &ndop, 4);
+        memcpy(out + 2, &ndopaudio, 4);
+        memcpy(out + 4, &nfrit, 4);
+        memcpy(out + 6, &f1, 4);
+        memcpy(out + 8, &fs, 4);
+        memcpy(out + 10, &nd, 4);
+        for (i = 0; i < 6; i++)
+            ((uint8_t *)out)[24 + i] = (uint8_t)itone[i];
+    }
+}
+
 void wsjtx_synth_msk40(const int *itone, int nframes, float f0,
     float snrdb, float xdt, uint32_t seed, int16_t *out)
 {
