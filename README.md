@@ -96,6 +96,20 @@ stay out; the deep search resolves against a
 caller-provided list. Try `tools/jt4decode
 <file.wav>` on a JT4 recording.
 
+### MSK144
+
+Long and short messages decode end to end: message
+layer, analytic front end with sync search,
+matched-filter demodulation with belief-propagation
+decode, long- and short-ping decoders, and block
+slot orchestration (`msk144code`, `msk144sync`,
+`msk144demod`, `msk144lpd`, `msk144spd`,
+`msk144slot`). Signal quality, training, timer and
+file output, and live capture stay out; the short
+list resolves against the identity context. Try
+`tools/msk144decode <file.wav>` on an MSK144
+recording.
+
 ## Layout
 
 - `include/wsjtx/` — public C headers, one per module
