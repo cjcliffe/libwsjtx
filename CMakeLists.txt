@@ -103,6 +103,7 @@ add_library(wsjtx STATIC
     src/echodecode.c
     src/echoslot.c
     src/jttycode.c
+    src/jttyfec.c
     src/msk144code.c
     src/msk144sync.c
     src/msk144demod.c
