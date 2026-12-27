@@ -54,7 +54,9 @@ explicit workspace state.
    over the shared test-message battery with
    structured, compound, and free-text cases.
 
-2. Sync search. Done in `jt4sync`. The 12 kHz to
+2. Sync search. Done in `jt4sync`, with a real-
+   inverse entry point added to the shared FFT. The
+   12 kHz to
    11025 Hz resample, the decimating lowpass, the
    windowed spectra, the sync correlation, and the
    time, frequency, width, and SNR estimation port by

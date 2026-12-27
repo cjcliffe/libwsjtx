@@ -31,6 +31,12 @@ void wsjtx_fft_forward(const wsjtx_fft_t *plan, const float *in,
 void wsjtx_fft_forward_mag2(const wsjtx_fft_t *plan, const float *in,
     float *mag2);
 
+/** Backward transform: nfft/2+1 complex bins in, nfft real
+ *  samples out. Unscaled. In and out must not overlap.
+ *  Performs no allocation. */
+void wsjtx_fft_backward(const wsjtx_fft_t *plan,
+    const wsjtx_complex_f *in, float *out);
+
 /** Opaque complex forward/backward FFT plan. */
 typedef struct wsjtx_fft_cc wsjtx_fft_cc_t;
 

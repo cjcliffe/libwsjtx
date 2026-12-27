@@ -100,6 +100,23 @@ int main(void)
         sum += in[i] * in[i];
     check("parseval", fabsf(energy - sum) / sum < 1e-4f);
 
+    {
+        float *back = (float *)malloc(TEST_NFFT * sizeof(*back));
+
+        if (back == NULL) {
+            printf("FAIL setup: out of memory\n");
+            return 1;
+        }
+        wsjtx_fft_forward(plan, in, spec);
+        wsjtx_fft_backward(plan, spec, back);
+        for (i = 0; i < TEST_NFFT; i++) {
+            if (fabsf(back[i] / (float)TEST_NFFT - in[i]) > 1e-3f)
+                break;
+        }
+        check("real-roundtrip", i == TEST_NFFT);
+        free(back);
+    }
+
     wsjtx_fft_free(plan);
     wsjtx_fft_free(NULL);
     free(spec);

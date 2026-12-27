@@ -5,6 +5,7 @@
 
 struct wsjtx_fft {
     kiss_fftr_cfg cfg;
+    kiss_fftr_cfg icfg;
     /* Per-plan scratch keeps forward_mag2 allocation-free. */
     kiss_fft_cpx *scratch;
     int nfft;
@@ -27,7 +28,12 @@ wsjtx_fft_t *wsjtx_fft_alloc(int nfft)
     if (plan == NULL)
         return NULL;
     plan->cfg = kiss_fftr_alloc(nfft, 0, NULL, NULL);
-    if (plan->cfg == NULL) {
+    plan->icfg = kiss_fftr_alloc(nfft, 1, NULL, NULL);
+    if (plan->cfg == NULL || plan->icfg == NULL) {
+        if (plan->cfg != NULL)
+            kiss_fftr_free(plan->cfg);
+        if (plan->icfg != NULL)
+            kiss_fftr_free(plan->icfg);
         free(plan);
         return NULL;
     }
@@ -47,6 +53,7 @@ void wsjtx_fft_free(wsjtx_fft_t *plan)
     if (plan == NULL)
         return;
     kiss_fftr_free(plan->cfg);
+    kiss_fftr_free(plan->icfg);
     free(plan->scratch);
     free(plan);
 }
@@ -72,6 +79,12 @@ void wsjtx_fft_forward_mag2(const wsjtx_fft_t *plan, const float *in,
     for (i = 0; i < nbins; i++)
         mag2[i] = plan->scratch[i].r * plan->scratch[i].r +
             plan->scratch[i].i * plan->scratch[i].i;
+}
+
+void wsjtx_fft_backward(const wsjtx_fft_t *plan,
+    const wsjtx_complex_f *in, float *out)
+{
+    kiss_fftri(plan->icfg, (const kiss_fft_cpx *)in, out);
 }
 
 struct wsjtx_fft_cc {
