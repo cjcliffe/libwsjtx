@@ -13,6 +13,8 @@
 
 #define WSPR_NFFT1 1474560
 #define WSPR_NFFT1H 737281
+#define WSPR_NFFT1_15 11796480
+#define WSPR_NFFT1H_15 5898241
 
 static const unsigned char wspr_pr3[162] = {
     1, 1, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 1, 1, 0, 0, 0,
@@ -27,6 +29,7 @@ static const unsigned char wspr_pr3[162] = {
 };
 
 struct wsjtx_wsprsync {
+    int is15;
     wsjtx_fft_t *cond;
     wsjtx_fft_cc_t *condb;
     wsjtx_fft_cc_t *spec;
@@ -46,21 +49,24 @@ struct wsjtx_wsprsync {
     int npeak;
 };
 
-wsjtx_wsprsync_t *wsjtx_wsprsync_alloc(void)
+static wsjtx_wsprsync_t *wspr_alloc(int is15)
 {
     wsjtx_wsprsync_t *s =
         (wsjtx_wsprsync_t *)calloc(1, sizeof(*s));
+    int nfft1 = is15 ? WSPR_NFFT1_15 : WSPR_NFFT1;
+    int nfft1h = is15 ? WSPR_NFFT1H_15 : WSPR_NFFT1H;
     int i;
 
     if (s == NULL)
         return NULL;
-    s->cond = wsjtx_fft_alloc(WSPR_NFFT1);
+    s->is15 = is15;
+    s->cond = wsjtx_fft_alloc(nfft1);
     s->condb = wsjtx_fft_cc_alloc(WSJTX_WSPR_NFFT2);
     s->spec = wsjtx_fft_cc_alloc(512);
     s->cond_real =
-        (float *)malloc(sizeof(float) * WSPR_NFFT1);
+        (float *)malloc(sizeof(float) * (size_t)nfft1);
     s->cond_c1 = (wsjtx_complex_f *)malloc(
-        sizeof(wsjtx_complex_f) * WSPR_NFFT1H);
+        sizeof(wsjtx_complex_f) * (size_t)nfft1h);
     s->cond_c2 = (wsjtx_complex_f *)malloc(
         sizeof(wsjtx_complex_f) * WSJTX_WSPR_NFFT2);
     s->cond_c3 = (wsjtx_complex_f *)malloc(
@@ -79,6 +85,16 @@ wsjtx_wsprsync_t *wsjtx_wsprsync_alloc(void)
     return s;
 }
 
+wsjtx_wsprsync_t *wsjtx_wsprsync_alloc(void)
+{
+    return wspr_alloc(0);
+}
+
+wsjtx_wsprsync_t *wsjtx_wsprsync_alloc15(void)
+{
+    return wspr_alloc(1);
+}
+
 void wsjtx_wsprsync_free(wsjtx_wsprsync_t *s)
 {
     if (s == NULL)
@@ -94,17 +110,22 @@ void wsjtx_wsprsync_free(wsjtx_wsprsync_t *s)
     free(s);
 }
 
-int wsjtx_wsprsync_condition(wsjtx_wsprsync_t *s,
-    const int16_t *pcm, float *idat, float *qdat)
+static int wspr_condition(wsjtx_wsprsync_t *s,
+    const int16_t *pcm, float *idat, float *qdat,
+    int is15)
 {
     int nfft2 = WSJTX_WSPR_NFFT2;
     int nh2 = nfft2 / 2;
-    int nfft1 = WSPR_NFFT1;
+    int nfft1 = is15 ? WSPR_NFFT1_15 : WSPR_NFFT1;
+    int nwav = is15 ? WSJTX_WSPR_WAVN15 : WSJTX_WSPR_WAVN;
     double df = 12000.0 / nfft1;
-    int i0 = (int)(1500.0 / df + 0.5);
+    double fc = is15 ? 1612.5 : 1500.0;
+    int i0 = (int)(fc / df + 0.5);
     int i, j;
 
-    for (i = 0; i < WSJTX_WSPR_WAVN; i++)
+    if (s->is15 != is15)
+        return 0;
+    for (i = 0; i < nwav; i++)
         s->cond_real[i] = (float)(pcm[i] / 32768.0);
     for (; i < nfft1; i++)
         s->cond_real[i] = 0.0f;
@@ -121,6 +142,18 @@ int wsjtx_wsprsync_condition(wsjtx_wsprsync_t *s,
         qdat[i] = (float)(s->cond_c3[i].im / 1000.0);
     }
     return nfft2;
+}
+
+int wsjtx_wsprsync_condition(wsjtx_wsprsync_t *s,
+    const int16_t *pcm, float *idat, float *qdat)
+{
+    return wspr_condition(s, pcm, idat, qdat, 0);
+}
+
+int wsjtx_wsprsync_condition15(wsjtx_wsprsync_t *s,
+    const int16_t *pcm, float *idat, float *qdat)
+{
+    return wspr_condition(s, pcm, idat, qdat, 1);
 }
 
 int wsjtx_wsprsync_spectra(wsjtx_wsprsync_t *s,
@@ -211,7 +244,7 @@ int wsjtx_wsprsync_candidates(wsjtx_wsprsync_t *s,
     noise_level = tmpsort[122];
     s->noise = noise_level;
     min_snr = (float)pow(10.0, -8.0 / 10.0);
-    snr_scaling_factor = 26.3f;
+    snr_scaling_factor = opts->wspr15 ? 35.3f : 26.3f;
     for (j = 0; j < WSJTX_WSPR_SMSPEC; j++) {
         s->smspec[j] = (float)(s->smspec[j] / noise_level -
             1.0);

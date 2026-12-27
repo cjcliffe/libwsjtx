@@ -15,6 +15,7 @@ extern "C" {
 /** 12 kHz capture samples in, 375 Hz complex samples out,
  *  spectra rows, candidates, and smoothed bins. */
 #define WSJTX_WSPR_WAVN 1368000
+#define WSJTX_WSPR_WAVN15 10944000
 #define WSJTX_WSPR_NFFT2 46080
 #define WSJTX_WSPR_NFFTS 359
 #define WSJTX_WSPR_NCAND 200
@@ -30,13 +31,15 @@ typedef struct {
 } wsjtx_wsprsync_cand_t;
 
 /** Candidate search options: frequency range, drift
- *  search half-width, and nonzero more for the dense
- *  peak list. */
+ *  search half-width, nonzero more for the dense
+ *  peak list, and nonzero wspr15 for the 15-minute
+ *  SNR scaling. */
 typedef struct {
     float fmin;
     float fmax;
     int maxdrift;
     int more;
+    int wspr15;
 } wsjtx_wsprsync_opts_t;
 
 /** Opaque sync workspace. */
@@ -45,14 +48,26 @@ typedef struct wsjtx_wsprsync wsjtx_wsprsync_t;
 /** Allocate a workspace. Returns NULL on failure. */
 wsjtx_wsprsync_t *wsjtx_wsprsync_alloc(void);
 
+/** Allocate a 15-minute workspace: conditioning spans
+ *  WSJTX_WSPR_WAVN15 samples. Returns NULL on
+ *  failure. */
+wsjtx_wsprsync_t *wsjtx_wsprsync_alloc15(void);
+
 /** Release a workspace. NULL-safe. */
 void wsjtx_wsprsync_free(wsjtx_wsprsync_t *s);
 
 /** Condition a 12 kHz capture into 375 Hz complex
  *  samples. pcm holds WSJTX_WSPR_WAVN samples; idat
  *  and qdat take WSJTX_WSPR_NFFT2 each. Returns the
- *  output count. */
+ *  output count, 0 on a workspace mismatch. */
 int wsjtx_wsprsync_condition(wsjtx_wsprsync_t *s,
+    const int16_t *pcm, float *idat, float *qdat);
+
+/** Condition a 12 kHz 15-minute capture. Needs a
+ *  15-minute workspace; pcm holds WSJTX_WSPR_WAVN15
+ *  samples. Returns the output count, 0 on a
+ *  workspace mismatch. */
+int wsjtx_wsprsync_condition15(wsjtx_wsprsync_t *s,
     const int16_t *pcm, float *idat, float *qdat);
 
 /** Windowed spectra over complex input. Returns the

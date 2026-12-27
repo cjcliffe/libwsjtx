@@ -136,6 +136,7 @@ void wsjtx_synth_fst4mix(const int *itone1, int nsec, float f1,
 #define WSJTX_SYNTH_WSPRNSYM 162
 #define WSJTX_SYNTH_WSPRNSPS 8192
 #define WSJTX_SYNTH_WSPRN (114 * 12000)
+#define WSJTX_SYNTH_WSPR15N (8 * 114 * 12000)
 
 /** Render one WSPR capture (WSJTX_SYNTH_WSPRN samples)
  *  from 162 channel tones, values 0-3: phase-continuous
@@ -152,5 +153,13 @@ void wsjtx_synth_wspr(const int *itone, float f0, float snrdb,
 void wsjtx_synth_wsprmix(const int *itone1, float f1, float snr1,
     const int *itone2, float f2, float snr2, uint32_t seed,
     int16_t *out);
+
+/** Render one WSPR-15 capture (WSJTX_SYNTH_WSPR15N
+ *  samples): the 4-FSK stretched eightfold about
+ *  1612.5 Hz. f0 and drift carry effective units,
+ *  matching the two-minute render; xdt stays in real
+ *  seconds past the nominal start. */
+void wsjtx_synth_wspr15(const int *itone, float f0, float snrdb,
+    float xdt, float drift, uint32_t seed, int16_t *out);
 
 #endif

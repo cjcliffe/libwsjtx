@@ -764,12 +764,12 @@ void wsjtx_synth_fst4mix(const int *itone1, int nsec, float f1,
     free(sb);
 }
 
-void wsjtx_synth_wspr(const int *itone, float f0, float snrdb,
-    float xdt, float drift, uint32_t seed, int16_t *out)
+static void synth_wspr_run(const int *itone, double f0,
+    double df, double driftpermin, float snrdb, float start,
+    uint32_t seed, int nsps, int nout, int16_t *out)
 {
     double dt = 1.0 / SYNTH_RATE;
     double twopi = 8.0 * atan(1.0);
-    double df = 375.0 / 256.0;
     double phi = 0.0;
     float sig = sqrtf(2.0f * 2500.0f / 6000.0f) *
         powf(10.0f, 0.05f * snrdb);
@@ -781,18 +781,17 @@ void wsjtx_synth_wspr(const int *itone, float f0, float snrdb,
         scale = 32767.0;
     }
     synth_lcg = seed;
-    k = (int)((xdt + 2.0f) * SYNTH_RATE);
-    for (n = 0; n < WSJTX_SYNTH_WSPRN; n++)
+    k = (int)(start * SYNTH_RATE);
+    for (n = 0; n < nout; n++)
         out[n] = 0;
-    for (i = 1; i <= WSJTX_SYNTH_WSPRNSYM *
-        WSJTX_SYNTH_WSPRNSPS; i++) {
+    for (i = 1; i <= WSJTX_SYNTH_WSPRNSYM * nsps; i++) {
         double freq, dphi;
         float xphi, v;
 
-        isym = (i - 1) / WSJTX_SYNTH_WSPRNSPS + 1;
+        isym = (i - 1) / nsps + 1;
         freq = f0 + ((double)itone[isym - 1] - 1.5) * df +
-            (drift / 60.0) * (i - WSJTX_SYNTH_WSPRNSYM *
-            WSJTX_SYNTH_WSPRNSPS / 2) * dt;
+            (driftpermin / 60.0) * (i -
+            WSJTX_SYNTH_WSPRNSYM * nsps / 2) * dt;
         dphi = twopi * freq * dt;
         phi += dphi;
         if (phi > twopi)
@@ -802,9 +801,26 @@ void wsjtx_synth_wspr(const int *itone, float f0, float snrdb,
         if (snrdb < 90.0f)
             v += synth_noise();
         k++;
-        if (k >= 1 && k <= WSJTX_SYNTH_WSPRN)
+        if (k >= 1 && k <= nout)
             out[k - 1] = (int16_t)synth_quant((float)(scale * v));
     }
+}
+
+void wsjtx_synth_wspr(const int *itone, float f0, float snrdb,
+    float xdt, float drift, uint32_t seed, int16_t *out)
+{
+    synth_wspr_run(itone, f0, 375.0 / 256.0, drift, snrdb,
+        xdt + 2.0f, seed, WSJTX_SYNTH_WSPRNSPS,
+        WSJTX_SYNTH_WSPRN, out);
+}
+
+void wsjtx_synth_wspr15(const int *itone, float f0, float snrdb,
+    float xdt, float drift, uint32_t seed, int16_t *out)
+{
+    synth_wspr_run(itone, 1612.5 + (f0 - 1500.0) / 8.0,
+        375.0 / 256.0 / 8.0, drift / 64.0, snrdb,
+        xdt + 16.0f, seed, 8 * WSJTX_SYNTH_WSPRNSPS,
+        WSJTX_SYNTH_WSPR15N, out);
 }
 
 void wsjtx_synth_wsprmix(const int *itone1, float f1, float snr1,

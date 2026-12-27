@@ -114,6 +114,7 @@ int main(void)
     opts.fmax = 110.0f;
     opts.maxdrift = 4;
     opts.more = 0;
+    opts.wspr15 = 0;
     for (v = 0; v < wsprdemod_nvec; v++) {
         const wsprdemod_vec_t *w = &wsprdemod_vec[v];
         const fix_t *fx = &fixes[v];
