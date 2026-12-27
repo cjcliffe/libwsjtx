@@ -911,7 +911,8 @@ static void jsync_peakup(wsjtx_jttysync_t *sync, float *f1,
 }
 
 static void jsync_gate(wsjtx_jttysync_t *sync, float f1,
-    float xdt, int *nsync, float *snrdb)
+    float xdt, int *nsync, float *snrdb, float *pt_out,
+    float *pa_out, int *irx_out)
 {
     float pwrs[JSYNC_NSYNC_SYM][4];
     int irx[JSYNC_NSYNC_SYM];
@@ -972,6 +973,10 @@ static void jsync_gate(wsjtx_jttysync_t *sync, float f1,
                 ns++;
         }
         *nsync = ns;
+        *pt_out = pt;
+        *pa_out = pa;
+        for (j = 0; j < JSYNC_NSYNC_SYM; j++)
+            irx_out[j] = irx[j];
         *snrdb = -99.9f;
         {
             float pn = (pa - pt) / 3.0f;
@@ -1116,9 +1121,10 @@ int wsjtx_jttysync_channel(wsjtx_jttysync_t *sync, int ichan,
             1);
         if (ichan == 0)
             jsync_peakup(sync, &f1, &xdt);
-        jsync_gate(sync, f1, xdt, &nsync, &snrdb);
         if (n >= maxcand)
             break;
+        jsync_gate(sync, f1, xdt, &nsync, &snrdb,
+            &cand[n].pt, &cand[n].pa, cand[n].irxsync);
         cand[n].ichan = ichan;
         cand[n].ic = ic;
         cand[n].nsync = nsync;

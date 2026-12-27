@@ -10,7 +10,10 @@
  *  and candidate search with peak refinement, and
  *  the sync-tone gate. */
 
-/** Sync candidate row. */
+/** Sync candidate row. pt, pa, and irxsync seed
+ *  the frame decode: the sync-tone signal and
+ *  total powers with the 13 hard sync
+ *  decisions. */
 typedef struct {
     int ichan;
     int ic;
@@ -18,6 +21,9 @@ typedef struct {
     float f1;
     float xdt;
     float snrdb;
+    float pt;
+    float pa;
+    int irxsync[13];
 } wsjtx_jttycand_t;
 
 /** Opaque sync search holding the surface. */
