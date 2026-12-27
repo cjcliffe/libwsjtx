@@ -154,7 +154,7 @@ simulator drift terms stay out.
 - `tests/` — test programs registered with CTest
 - `tools/` — developer utilities built with the tests
 - `vectors/` — reference audio and expected decoder output
-- `docs/` — API conventions and porting notes
+- `docs/` — usage guide, API conventions, and porting notes
 
 ## Build
 
