@@ -66,7 +66,8 @@ explicit workspace state.
    submodes, strong, weak, flipped, and noise-only
    inputs.
 
-3. Demodulation. Done in `jt4demod`. The coherent
+3. Demodulation. Done in `jt4demod` as a pure
+   function. The coherent
    per-width mixing with chip splitting ports by hand
    in double precision. Verification compares soft-
    symbol rows against oracle vectors over widths,
