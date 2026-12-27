@@ -55,7 +55,7 @@ int wsjtx_ft4slot_decode(wsjtx_ft4slot_t *s,
     void *ctx)
 {
     char allmessages[100][37];
-    char mycall12[12], hiscall12[12];
+    char mycall12[13], hiscall12[13];
     int apbits[174], apmy[28], aphi[28];
     int nsp, dosubtract, ndecodes, n1, pass, i, k;
     size_t ml, hl;
@@ -67,6 +67,8 @@ int wsjtx_ft4slot_decode(wsjtx_ft4slot_t *s,
         s->dd[i] = (float)iwave[i];
     memset(mycall12, ' ', 12);
     memset(hiscall12, ' ', 12);
+    mycall12[12] = '\0';
+    hiscall12[12] = '\0';
     ml = o->mycall != NULL ? strlen(o->mycall) : 0;
     hl = o->hiscall != NULL ? strlen(o->hiscall) : 0;
     if (ml > 12)

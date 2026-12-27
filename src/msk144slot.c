@@ -96,7 +96,7 @@ void wsjtx_msk144slot_decode(wsjtx_msk144slot_t *slot,
     int btrain, int bswl, char *line)
 {
     char mc[12], hc[12];
-    char msgreceived[37];
+    char msgreceived[38];
     char decsym[4];
     wsjtx_complex_f c[864], ct[864];
     float softbits[144];

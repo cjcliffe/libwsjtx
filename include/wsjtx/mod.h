@@ -65,6 +65,20 @@ void wsjtx_mod_fsk_tx(const int *itone, int nsym,
     int nsps, double fsample, double spacing,
     double f0, wsjtx_complex_f *out);
 
+/** FSK paint with the one-sample-short first symbol
+ *  of the JT4, Q65, and MSK simulator loops.
+ *  Writes nsym * nsps - 1 complex samples. */
+void wsjtx_mod_fsk_q(const int *itone, int nsym,
+    int nsps, double fsample, double spacing,
+    double f0, wsjtx_complex_f *out);
+
+/** FSK paint with fractional samples per symbol, as
+ *  in the JT65 simulator. Returns the samples
+ *  written; out must hold nsym * sps + 2. */
+int wsjtx_mod_fsk_frac(const int *itone, int nsym,
+    double sps, double fsample, double spacing,
+    double f0, wsjtx_complex_f *out);
+
 /** Kernel GFSK render, constant-pulse narrow path:
  *  tones are nsym entries; carrier is the angular
  *  step per sample; out takes nframe samples. */

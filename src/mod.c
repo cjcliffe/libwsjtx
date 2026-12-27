@@ -375,14 +375,91 @@ void wsjtx_mod_fsk_tx(const int *itone, int nsym,
         int t;
 
         for (t = 0; t < nsps; t++) {
+            float xphi;
+
             phi += dphi;
             if (phi > twopi)
                 phi -= twopi;
-            out[k].re = (float)cos(phi);
-            out[k].im = (float)sin(phi);
+            xphi = (float)phi;
+            out[k].re = cosf(xphi);
+            out[k].im = sinf(xphi);
             k++;
         }
     }
+}
+
+/* One-sample-short first symbol, like the JT4, Q65, and MSK
+ * simulator paint loops: the 1-based sample index maps to
+ * i/nsps + 1, so symbol boundaries fall one sample early. */
+
+void wsjtx_mod_fsk_q(const int *itone, int nsym,
+    int nsps, double fsample, double spacing,
+    double f0, wsjtx_complex_f *out)
+{
+    double dt = 1.0 / fsample;
+    double twopi = 8.0 * atan(1.0);
+    double phi = 0.0;
+    int i, k = 0;
+
+    if (itone == NULL || out == NULL || nsym <= 0 ||
+        nsps <= 0)
+        return;
+    for (i = 1; i <= nsym * nsps; i++) {
+        double dphi;
+        float xphi;
+        int isym = i / nsps + 1;
+
+        if (isym > nsym)
+            break;
+        dphi = twopi *
+            (f0 + (double)itone[isym - 1] * spacing) *
+            dt;
+        phi += dphi;
+        if (phi > twopi)
+            phi -= twopi;
+        xphi = (float)phi;
+        out[k].re = cosf(xphi);
+        out[k].im = sinf(xphi);
+        k++;
+    }
+}
+
+/* Fractional symbol length, like the JT65 simulator: the
+ * 1-based sample index maps to floor(i/sps) + 1 with sps in
+ * single precision. Returns samples written; out must hold
+ * nsym * sps + 2. */
+
+int wsjtx_mod_fsk_frac(const int *itone, int nsym,
+    double sps, double fsample, double spacing,
+    double f0, wsjtx_complex_f *out)
+{
+    double dt = 1.0 / fsample;
+    double twopi = 8.0 * atan(1.0);
+    double phi = 0.0;
+    float spsf = (float)sps;
+    int i, k = 0;
+
+    if (itone == NULL || out == NULL || nsym <= 0 ||
+        sps <= 0.0)
+        return 0;
+    for (i = 1; ; i++) {
+        double dphi;
+        float xphi;
+        int isym = (int)floorf((float)i / spsf) + 1;
+
+        if (isym > nsym)
+            break;
+        dphi = twopi *
+            (f0 + (double)itone[isym - 1] * spacing) * dt;
+        phi += dphi;
+        if (phi > twopi)
+            phi -= twopi;
+        xphi = (float)phi;
+        out[k].re = cosf(xphi);
+        out[k].im = sinf(xphi);
+        k++;
+    }
+    return k;
 }
 
 /* Kernel GFSK render ported from the taken paths of

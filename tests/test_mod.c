@@ -16,6 +16,22 @@
 #include <wsjtx/ft4slot.h>
 #include <wsjtx/fst4slot.h>
 #include <wsjtx/jttyslot.h>
+#include <wsjtx/jt65code.h>
+#include <wsjtx/jt65sync.h>
+#include <wsjtx/jt65slot.h>
+#include <wsjtx/jt9code.h>
+#include <wsjtx/jt9slot.h>
+#include <wsjtx/jt4code.h>
+#include <wsjtx/jt4slot.h>
+#include <wsjtx/q65code.h>
+#include <wsjtx/q65slot.h>
+#include <wsjtx/msk144code.h>
+#include <wsjtx/msk144slot.h>
+#include <wsjtx/wsprcode.h>
+#include <wsjtx/wsprsync.h>
+#include <wsjtx/wsprslot.h>
+#include <wsjtx/echocode.h>
+#include <wsjtx/echodecode.h>
 #include "mod_vectors.inc"
 #include "synth.h"
 
@@ -44,6 +60,78 @@ static int closef(float a, float b, float tol)
         d = -d;
     return d <= tol;
 }
+
+/* Bit-exact mirrors of the synth quantizer and LCG
+ * noise, for sample comparisons against renders. */
+
+static int trip_quant(float x)
+{
+    float r = x >= 0.0f ? x + 0.5f : x - 0.5f;
+
+    if (r > 32767.0f)
+        r = 32767.0f;
+    if (r < -32768.0f)
+        r = -32768.0f;
+    return (int)r;
+}
+
+static uint32_t trip_lcg;
+
+static float trip_noise(void)
+{
+    uint32_t a, b;
+
+    trip_lcg = 1664525u * trip_lcg + 1013904223u;
+    a = trip_lcg >> 16;
+    trip_lcg = 1664525u * trip_lcg + 1013904223u;
+    b = trip_lcg >> 16;
+    return ((int)a + (int)b - 65535) * 0.05f /
+        1337.523f;
+}
+
+static float trip_sig(float snrdb)
+{
+    return sqrtf(2.0f * 2500.0f / 6000.0f) *
+        powf(10.0f, 0.05f * snrdb);
+}
+
+/* Full-scale quantize of a lib paint, mirroring the
+ * synth signal-only branch. */
+
+static void trip_clean(const wsjtx_complex_f *wave,
+    int n, int shift, int16_t *pcm, int npcm)
+{
+    int i;
+
+    for (i = 0; i < npcm; i++)
+        pcm[i] = 0;
+    for (i = 0; i < n; i++)
+        pcm[shift + i] = (int16_t)trip_quant(
+            (float)(32767.0 * (double)wave[i].im));
+}
+
+/* Honest-level paint over LCG noise, mirroring the
+ * synth noisy branch. */
+
+static void trip_noisy(const wsjtx_complex_f *wave,
+    int n, int shift, float snrdb, uint32_t seed,
+    int16_t *pcm, int npcm)
+{
+    float sig = trip_sig(snrdb);
+    int i;
+
+    for (i = 0; i < npcm; i++)
+        pcm[i] = 0;
+    trip_lcg = seed;
+    for (i = 0; i < n; i++) {
+        float v = sig * wave[i].im + trip_noise();
+
+        pcm[shift + i] =
+            (int16_t)trip_quant(100.0f * v);
+    }
+}
+
+
 
 struct trip_cap {
     int ndec;
@@ -84,6 +172,96 @@ static void tripf4_cb(void *ctx, int nutc, float sync,
     (void)fmid;
     (void)w50;
     trip8_cb(ctx, sync, nsnr, xdt, freq, msg, nap, qual);
+}
+
+static void trip9_cb(void *ctx, float sync, int snr,
+    float dt, float freq, int drift,
+    const char decoded[23])
+{
+    struct trip_cap *c = ctx;
+
+    (void)sync;
+    (void)snr;
+    (void)dt;
+    (void)freq;
+    (void)drift;
+    if (c->ndec == 0)
+        memcpy(c->msg, decoded, 23);
+    c->ndec++;
+}
+
+static void trip44_cb(void *ctx, int snr, float dt,
+    int freq, int have_sync, char sync, int is_deep,
+    const char decoded[23], float qual, int ich,
+    int is_average, int ave)
+{
+    struct trip_cap *c = ctx;
+
+    (void)snr;
+    (void)dt;
+    (void)freq;
+    (void)have_sync;
+    (void)sync;
+    (void)is_deep;
+    (void)qual;
+    (void)ich;
+    (void)is_average;
+    (void)ave;
+    if (c->ndec == 0)
+        memcpy(c->msg, decoded, 23);
+    c->ndec++;
+}
+
+static void trip65_cb(void *ctx, int nutc, float snr1,
+    int nsnr, float dt, float freq, float snr2,
+    const char decoded[38], int idec, int nused,
+    int ntrperiod)
+{
+    struct trip_cap *c = ctx;
+
+    (void)nutc;
+    (void)snr1;
+    (void)nsnr;
+    (void)dt;
+    (void)freq;
+    (void)snr2;
+    (void)idec;
+    (void)nused;
+    (void)ntrperiod;
+    if (c->ndec == 0)
+        memcpy(c->msg, decoded, 38);
+    c->ndec++;
+}
+
+static void tripw_cb(void *ctx, float sync, float snr,
+    float dt, double freq, const char *message,
+    float drift, int ipass, int blocksize,
+    int jitter, int decodetype, int nhardmin,
+    unsigned int cycles, unsigned int metric)
+{
+    struct trip_cap *c = ctx;
+
+    (void)sync;
+    (void)snr;
+    (void)dt;
+    (void)freq;
+    (void)drift;
+    (void)ipass;
+    (void)blocksize;
+    (void)jitter;
+    (void)decodetype;
+    (void)nhardmin;
+    (void)cycles;
+    (void)metric;
+    if (c->ndec == 0) {
+        size_t n = strlen(message);
+
+        if (n > 80)
+            n = 80;
+        memcpy(c->msg, message, n);
+        c->msg[n] = '\0';
+    }
+    c->ndec++;
 }
 
 static void tripj_cb(void *ctx, int64_t message_id,
@@ -132,7 +310,7 @@ static int encode_tones(wsjtx_jt77code_t *jc,
     int i3, n3;
     int i;
 
-    if (t->mode == 3 || t->mode == 4) {
+    if (t->mode >= 3 && t->mode <= 6) {
         for (i = 0; i < t->nsym; i++)
             tones[i] = fskpat[i];
         return 0;
@@ -218,10 +396,23 @@ int main(void)
                 12000.0, t->spacing, (double)t->f0,
                 t->cmplx ? (wsjtx_complex_f *)buf : NULL,
                 t->cmplx ? NULL : buf);
-        } else {
+        } else if (t->mode == 4) {
             wsjtx_mod_fsk_tx(tones, t->nsym, t->nsps,
                 12000.0, t->spacing, (double)t->f0,
                 (wsjtx_complex_f *)buf);
+        } else if (t->mode == 5) {
+            wsjtx_mod_fsk_q(tones, t->nsym, t->nsps,
+                12000.0, t->spacing, (double)t->f0,
+                (wsjtx_complex_f *)buf);
+        } else {
+            int got = wsjtx_mod_fsk_frac(tones, t->nsym,
+                t->sps, 12000.0, t->spacing,
+                (double)t->f0,
+                (wsjtx_complex_f *)buf);
+
+            snprintf(label, sizeof(label), "%s count",
+                t->name);
+            check(label, got == t->n);
         }
         if (t->cmplx) {
             for (i = 0; i < t->n; i++) {
@@ -536,6 +727,485 @@ int main(void)
         check("trip jtty text", cap.ndec == 1 &&
             strcmp(cap.msg, "CQ K1ABC CQ") == 0);
         wsjtx_jttyslot_free(slot);
+    }
+    {
+        wsjtx_jt65code_t *code65 = wsjtx_jt65code_alloc();
+        char msgsent[23];
+        int itone[126];
+        int itype = -1;
+        int i, ok;
+
+        check("gen65 alloc", code65 != NULL);
+        if (code65 != NULL) {
+            wsjtx_jt65code_gen(code65,
+                mod_gen65_single.msg, 0, msgsent,
+                itone, &itype);
+            check("gen65 itype",
+                itype == mod_gen65_single.itype);
+            check("gen65 sent",
+                memcmp(msgsent, mod_gen65_single.sent,
+                22) == 0);
+            ok = 1;
+            for (i = 0; i < 126; i++) {
+                if (itone[i] !=
+                    mod_gen65_single.itone[i])
+                    ok = 0;
+            }
+            check("gen65 tones", ok);
+            for (i = 0; i < 126; i++)
+                itone[i] = -999;
+            wsjtx_jt65code_gen(code65,
+                mod_gen65_single.msg, 1, msgsent,
+                itone, &itype);
+            ok = 1;
+            for (i = 0; i < 126; i++) {
+                if (itone[i] != -999)
+                    ok = 0;
+            }
+            check("gen65 ichk", ok);
+            wsjtx_jt65code_gen(code65, "@1500", 0,
+                msgsent, itone, &itype);
+            check("gen65 at", itone[0] == 1500);
+            wsjtx_jt65code_gen(code65, "@ZZZ", 0,
+                msgsent, itone, &itype);
+            check("gen65 atbad", itone[0] == 1000);
+            wsjtx_jt65code_gen(code65, "RRR", 0,
+                msgsent, itone, &itype);
+            ok = itype == 7;
+            for (i = 0; i < 126 && ok; i++) {
+                if (itone[i] !=
+                    ((i / 4) & 1 ? 30 : 0))
+                    ok = 0;
+            }
+            check("gen65 shorthand", ok &&
+                memcmp(msgsent, "RRR", 3) == 0);
+            wsjtx_jt65code_free(code65);
+        }
+    }
+    {
+        wsjtx_jt65code_t *code65 =
+            wsjtx_jt65code_alloc();
+        wsjtx_jt65sync_t *sync = wsjtx_jt65sync_alloc();
+        wsjtx_jt65slot_t *slot = wsjtx_jt65slot_alloc();
+        static int itone[126];
+        static wsjtx_complex_f wave[126 * 4460];
+        static int16_t mine[WSJTX_SYNTH_N];
+        static int16_t want[WSJTX_SYNTH_N];
+        static float edd[WSJTX_SYNTH_N];
+        wsjtx_jt65sync_pattern_t pat;
+        wsjtx_jt65sync_cand_t ca[300];
+        wsjtx_jt65slot_one_t one;
+        char msgsent[23];
+        float ratio = 2500.0f / (12000 / 2.0f);
+        float sig = sqrtf(2.0f * ratio) *
+            powf(10.0f, 0.05f * -15.0f);
+        int itype = -1;
+        int nsamp, ncand, i;
+
+        check("trip jt65 alloc",
+            code65 != NULL && sync != NULL &&
+            slot != NULL);
+        if (code65 == NULL || sync == NULL ||
+            slot == NULL) {
+            check("trip jt65 exact", 0);
+            check("trip jt65 sync", 0);
+            check("trip jt65 text", 0);
+            wsjtx_jt65code_free(code65);
+            wsjtx_jt65sync_free(sync);
+            wsjtx_jt65slot_free(slot);
+        } else {
+            wsjtx_jt65code_gen(code65,
+                "KA1ABC WB9XYZ EN34", 0, msgsent,
+                itone, &itype);
+            nsamp = wsjtx_mod_fsk_frac(itone, 126,
+                12000.0 / (11025.0 / 4096.0),
+                12000.0, 11025.0 / 4096.0, 1500.0,
+                wave);
+            for (i = 0; i < WSJTX_SYNTH_N; i++)
+                mine[i] = 0;
+            trip_lcg = 999u;
+            for (i = 0; i < nsamp; i++) {
+                float vv = sig * wave[i].im +
+                    trip_noise();
+
+                mine[12000 + i] =
+                    (int16_t)trip_quant(100.0f * vv);
+            }
+            wsjtx_synth_jt65(code65,
+                "KA1ABC WB9XYZ EN34", 1500.0f,
+                -15.0f, 0.0f, 0.0f, 999u, 1, want);
+            check("trip jt65 exact",
+                memcmp(mine, want,
+                sizeof(mine)) == 0);
+            for (i = 0; i < WSJTX_SYNTH_N; i++)
+                edd[i] = (float)mine[i];
+            wsjtx_jt65sync_setup(&pat);
+            wsjtx_jt65sync_symspec(sync, edd,
+                WSJTX_SYNTH_N);
+            ncand = wsjtx_jt65sync_search(sync, &pat,
+                200, 4000, 2.5f, 0, 0, ca, 300);
+            {
+                int best = -1;
+
+                for (i = 0; i < ncand; i++) {
+                    if (fabsf(ca[i].freq - 1500.0f) <
+                        10.0f && (best < 0 ||
+                        ca[i].sync > ca[best].sync))
+                        best = i;
+                }
+                check("trip jt65 sync", best >= 0);
+                if (best >= 0) {
+                    wsjtx_jt65slot_oneshot(slot, edd,
+                        WSJTX_SYNTH_N,
+                        wsjtx_jt65sync_ref(sync),
+                        ca[best].freq, ca[best].dt,
+                        1, 1, 1000, 10, 0.0f, 0,
+                        600, NULL, NULL, &one);
+                    check("trip jt65 text",
+                        one.dec.nft == 1 &&
+                        memcmp(one.dec.decoded,
+                        "KA1ABC WB9XYZ EN34",
+                        18) == 0);
+                } else {
+                    check("trip jt65 text", 0);
+                }
+            }
+            wsjtx_jt65code_free(code65);
+            wsjtx_jt65sync_free(sync);
+            wsjtx_jt65slot_free(slot);
+        }
+    }
+    {
+        wsjtx_jt65code_t *code65 =
+            wsjtx_jt65code_alloc();
+        wsjtx_jt9slot_t *slot = wsjtx_jt9slot_alloc();
+        wsjtx_jt9slot_opts_t opts;
+        static int itone[85];
+        static wsjtx_complex_f wave[85 * 6912];
+        static int16_t mine[WSJTX_SYNTH_N];
+        static int16_t want[WSJTX_SYNTH_N];
+        struct trip_cap cap;
+        char msgsent[23];
+        int itype = -1;
+
+        memset(&cap, 0, sizeof(cap));
+        check("trip jt9 alloc",
+            code65 != NULL && slot != NULL);
+        if (code65 == NULL || slot == NULL) {
+            check("trip jt9 exact", 0);
+            check("trip jt9 text", 0);
+        } else {
+            wsjtx_jt9code_gen9(code65,
+                "KA1ABC WB9XYZ EN34", 0, msgsent,
+                itone, &itype);
+            wsjtx_mod_fsk_tx(itone, 85, 6912,
+                12000.0, 12000.0 / 6912.0, 1400.0,
+                wave);
+            trip_clean(wave, 85 * 6912, 12000,
+                mine, WSJTX_SYNTH_N);
+            wsjtx_synth_jt9(itone, 1400.0f, 100.0f,
+                0.0f, 0.0f, 7u, want);
+            check("trip jt9 exact",
+                memcmp(mine, want,
+                sizeof(mine)) == 0);
+            trip_noisy(wave, 85 * 6912, 12000,
+                -15.0f, 7u, mine, WSJTX_SYNTH_N);
+            memset(&opts, 0, sizeof(opts));
+            opts.nfqso = 1500;
+            opts.ntol = 20;
+            opts.nfa = 200;
+            opts.nfsplit = 2700;
+            opts.nfb = 4000;
+            opts.ndepth = 1;
+            opts.nmode = 9;
+            check("trip jt9 rc",
+                wsjtx_jt9slot_decode(slot, mine,
+                WSJTX_SYNTH_N, &opts, trip9_cb,
+                &cap) == 0);
+            check("trip jt9 text", cap.ndec == 1 &&
+                memcmp(cap.msg,
+                "KA1ABC WB9XYZ EN34", 18) == 0);
+        }
+        wsjtx_jt65code_free(code65);
+        wsjtx_jt9slot_free(slot);
+    }
+    {
+        wsjtx_jt65code_t *code65 =
+            wsjtx_jt65code_alloc();
+        wsjtx_jt4slot_t *slot = wsjtx_jt4slot_alloc();
+        wsjtx_jt4slot_opts_t opts;
+        static int itone[206];
+        static wsjtx_complex_f wave[206 * 2742];
+        static int16_t mine[WSJTX_SYNTH_N];
+        static int16_t want[WSJTX_SYNTH_N];
+        struct trip_cap cap;
+        char msgsent[23];
+        int itype = -1;
+
+        memset(&cap, 0, sizeof(cap));
+        check("trip jt4 alloc",
+            code65 != NULL && slot != NULL);
+        if (code65 == NULL || slot == NULL) {
+            check("trip jt4 exact", 0);
+            check("trip jt4 text", 0);
+        } else {
+            wsjtx_jt4code_gen4(code65,
+                "KA1ABC WB9XYZ EN34", 0, msgsent,
+                itone, &itype);
+            wsjtx_mod_fsk_q(itone, 206, 2742,
+                12000.0, 12000.0 / 2742.0, 1500.0,
+                wave);
+            trip_clean(wave, 206 * 2742 - 1, 12000,
+                mine, WSJTX_SYNTH_N);
+            wsjtx_synth_jt4(itone, 0, 1500.0f,
+                100.0f, 0.0f, 0.0f, 7u, want);
+            check("trip jt4 exact",
+                memcmp(mine, want,
+                sizeof(mine)) == 0);
+            trip_noisy(wave, 206 * 2742 - 1, 12000,
+                0.0f, 7u, mine, WSJTX_SYNTH_N);
+            memset(&opts, 0, sizeof(opts));
+            opts.nfqso = 1500;
+            opts.ntol = 100;
+            opts.minsync = 1;
+            opts.ndepth = 1;
+            opts.nutc = 1200;
+            opts.mycall = "KA1ABC";
+            opts.hiscall = "WB9XYZ";
+            opts.hisgrid = "EN34";
+            check("trip jt4 rc",
+                wsjtx_jt4slot_decode(slot, mine,
+                WSJTX_SYNTH_N, &opts, trip44_cb,
+                &cap, NULL, NULL) == 0);
+            check("trip jt4 text", cap.ndec == 1 &&
+                memcmp(cap.msg,
+                "KA1ABC WB9XYZ EN34", 18) == 0);
+        }
+        wsjtx_jt65code_free(code65);
+        wsjtx_jt4slot_free(slot);
+    }
+    {
+        wsjtx_q65code_t *qc = wsjtx_q65code_alloc();
+        wsjtx_q65slot_t *slot = wsjtx_q65slot_alloc();
+        wsjtx_q65slot_opts_t opts;
+        static int itone[85];
+        static wsjtx_complex_f wave[85 * 3600];
+        static int16_t mine[30 * 12000];
+        static int16_t want[30 * 12000];
+        struct trip_cap cap;
+        char c77[77];
+        int i3 = -1, n3 = -1;
+
+        memset(&cap, 0, sizeof(cap));
+        check("trip q65 alloc",
+            qc != NULL && slot != NULL);
+        if (qc == NULL || slot == NULL) {
+            check("trip q65 exact", 0);
+            check("trip q65 text", 0);
+        } else {
+            wsjtx_jt77code_pack77(jc, "CQ K1ABC FN42",
+                &i3, &n3, c77);
+            wsjtx_q65code_encode(qc, c77, itone,
+                NULL, NULL);
+            wsjtx_mod_fsk_q(itone, 85, 3600,
+                12000.0, 12000.0 / 3600.0, 1500.0,
+                wave);
+            trip_clean(wave, 85 * 3600 - 1, 6000,
+                mine, 30 * 12000);
+            wsjtx_synth_q65(itone, 30, 1, 1500.0f,
+                100.0f, 0.0f, 0.0f, 0, 7u, want);
+            check("trip q65 exact",
+                memcmp(mine, want,
+                sizeof(mine)) == 0);
+            trip_noisy(wave, 85 * 3600 - 1, 6000,
+                -10.0f, 7u, mine, 30 * 12000);
+            memset(&opts, 0, sizeof(opts));
+            opts.ntrperiod = 30;
+            opts.nfqso = 1500;
+            opts.ntol = 100;
+            opts.ndepth = 1;
+            opts.nfa = 200;
+            opts.nfb = 4000;
+            opts.clearave = 1;
+            opts.mycall = "K1ABC";
+            opts.hiscall = "W9XYZ";
+            opts.hisgrid = "FN42";
+            check("trip q65 rc",
+                wsjtx_q65slot_decode(slot, mine,
+                30 * 12000, &opts, trip65_cb, NULL,
+                &cap) == 0);
+            check("trip q65 text", cap.ndec == 1 &&
+                memcmp(cap.msg, "CQ K1ABC FN42",
+                12) == 0);
+        }
+        wsjtx_q65code_free(qc);
+        wsjtx_q65slot_free(slot);
+    }
+    {
+        wsjtx_msk144code_t *mc =
+            wsjtx_msk144code_alloc();
+        wsjtx_msk144slot_t *slot =
+            wsjtx_msk144slot_alloc();
+        static int itone[144];
+        static int frames[8 * 144];
+        static wsjtx_complex_f wave[8 * 144 * 6];
+        static int16_t mine[WSJTX_SYNTH_MSK144N];
+        static int16_t want[WSJTX_SYNTH_MSK144N];
+        char msgsent[38];
+        int itype = -1;
+        int i, k, found;
+
+        check("trip msk alloc",
+            mc != NULL && slot != NULL);
+        if (mc == NULL || slot == NULL) {
+            check("trip msk exact", 0);
+            check("trip msk text", 0);
+        } else {
+            wsjtx_msk144code_genmsk(mc, jc,
+                "KA1ABC WB9XYZ EN37", 0, msgsent,
+                itone, &itype);
+            for (i = 0; i < 8 * 144; i++)
+                frames[i] = itone[i % 144];
+            wsjtx_mod_fsk_q(frames, 8 * 144, 6,
+                12000.0, 1000.0, 1000.0, wave);
+            trip_clean(wave, 8 * 144 * 6 - 1, 12000,
+                mine, WSJTX_SYNTH_MSK144N);
+            wsjtx_synth_msk144(itone, 8, 1500.0f,
+                100.0f, 0.0f, 7u, want);
+            check("trip msk exact",
+                memcmp(mine, want,
+                sizeof(mine)) == 0);
+            trip_noisy(wave, 8 * 144 * 6 - 1, 12000,
+                10.0f, 7u, mine,
+                WSJTX_SYNTH_MSK144N);
+            found = 0;
+            for (k = 0; k < 6 && !found; k++) {
+                char line[WSJTX_MSK144SLOT_LINE_LEN];
+                float tsec = (float)(k * 3584) /
+                    12000.0f;
+
+                wsjtx_msk144slot_decode(slot, jc,
+                    mine + k * 3584, 120000, tsec,
+                    100, 1500, 2, "KA1ABC",
+                    "WB9XYZ", 0, 0, 1, line);
+                if (strstr(line,
+                    "KA1ABC WB9XYZ EN37") != NULL)
+                    found = 1;
+            }
+            check("trip msk text", found);
+        }
+        wsjtx_msk144code_free(mc);
+        wsjtx_msk144slot_free(slot);
+    }
+    {
+        wsjtx_wsprsync_t *sc = wsjtx_wsprsync_alloc();
+        wsjtx_wsprslot_t *slot = wsjtx_wsprslot_alloc();
+        wsjtx_wsprslot_opts_t opts;
+        static int itone[162];
+        static wsjtx_complex_f wave[162 * 8192];
+        static int16_t mine[WSJTX_SYNTH_WSPRN];
+        static int16_t want[WSJTX_SYNTH_WSPRN];
+        static float idat[WSJTX_WSPR_NFFT2];
+        static float qdat[WSJTX_WSPR_NFFT2];
+        struct trip_cap cap;
+        int i, npoints, worst;
+
+        memset(&cap, 0, sizeof(cap));
+        check("trip wspr alloc",
+            sc != NULL && slot != NULL);
+        if (sc == NULL || slot == NULL) {
+            check("trip wspr near", 0);
+            check("trip wspr text", 0);
+        } else {
+            /* The (tone - 1.5) centering folds into
+             * f0 here, a different rounding tree
+             * than the synth, so samples agree to
+             * a quantizer step rather than bit
+             * for bit. */
+            double df = 375.0 / 256.0;
+
+            check("trip wspr tones",
+                wsjtx_wsprcode_channel_symbols(
+                "K1ABC FN42 33", itone) != 0);
+            wsjtx_mod_fsk_tx(itone, 162, 8192,
+                12000.0, df, 1540.0 - 1.5 * df,
+                wave);
+            trip_clean(wave, 162 * 8192, 24000,
+                mine, WSJTX_SYNTH_WSPRN);
+            wsjtx_synth_wspr(itone, 1540.0f, 100.0f,
+                0.0f, 0.0f, 11u, want);
+            worst = 0;
+            for (i = 0; i < WSJTX_SYNTH_WSPRN; i++) {
+                int d = (int)mine[i] - (int)want[i];
+
+                if (d < 0)
+                    d = -d;
+                if (d > worst)
+                    worst = d;
+            }
+            check("trip wspr near", worst <= 1);
+            trip_noisy(wave, 162 * 8192, 24000,
+                -5.0f, 11u, mine,
+                WSJTX_SYNTH_WSPRN);
+            npoints = wsjtx_wsprsync_condition(sc,
+                mine, idat, qdat);
+            memset(&opts, 0, sizeof(opts));
+            opts.fmin = -110.0f;
+            opts.fmax = 110.0f;
+            opts.npasses = 3;
+            opts.subtraction = 1;
+            opts.ndepth = -1;
+            opts.maxcycles = 10000u;
+            opts.bias = 0.45f;
+            wsjtx_wsprslot_decode(slot, idat, qdat,
+                npoints, &opts, tripw_cb, &cap);
+            check("trip wspr text", cap.ndec == 1 &&
+                strcmp(cap.msg,
+                "K1ABC FN42 33") == 0);
+        }
+        wsjtx_wsprsync_free(sc);
+        wsjtx_wsprslot_free(slot);
+    }
+    {
+        wsjtx_echodecode_t *dec =
+            wsjtx_echodecode_alloc();
+        static int itone[6];
+        static wsjtx_complex_f wave[6 * 4096];
+        static int16_t mine[WSJTX_SYNTH_ECHON];
+        static int16_t want[WSJTX_SYNTH_ECHON];
+        wsjtx_echoparam_t p;
+        char rxcall[7];
+        int i;
+
+        check("trip echo alloc", dec != NULL);
+        if (dec == NULL) {
+            check("trip echo exact", 0);
+            check("trip echo text", 0);
+        } else {
+            wsjtx_echocode_gen("K1JT", itone);
+            wsjtx_mod_fsk_tx(itone, 6, 4096,
+                12000.0, 10.0, 1500.0, wave);
+            trip_clean(wave, 6 * 4096, 0, mine,
+                WSJTX_SYNTH_ECHON);
+            wsjtx_synth_echo(itone, 1500.0f, 0.0f,
+                100.0f, 10, 0.0f, 7u, want);
+            check("trip echo exact", memcmp(mine + 15,
+                want + 15, sizeof(mine) -
+                15 * sizeof(int16_t)) == 0);
+            trip_noisy(wave, 6 * 4096, 0, 10.0f, 7u,
+                mine, WSJTX_SYNTH_ECHON);
+            memset(&p, 0, sizeof(p));
+            p.f1 = 1500.0f;
+            p.ndf = 10;
+            for (i = 0; i < 6; i++)
+                p.itone[i] = itone[i];
+            wsjtx_echocode_save(&p, mine);
+            wsjtx_echodecode_run(dec, mine, 0,
+                rxcall);
+            check("trip echo text",
+                memcmp(rxcall, "K1JT  ", 6) == 0);
+            wsjtx_echodecode_free(dec);
+        }
     }
     wsjtx_mod_free(m);
     wsjtx_jt77code_free(jc);

@@ -133,6 +133,19 @@ re-sweeps, message assembly, and alias rejection
 context, and file output stay out. Try
 `tools/jttydecode <file.wav>` on a JTTY recording.
 
+### Transmit
+
+Channel tones render to waveform: the Gaussian
+pulse, the classic pulse-table GFSK renders for
+FT8, FT4, and FST4, the kernel GFSK render for
+JTTY, and the coherent FSK painters with the
+integer and fractional symbol quirks of the
+simulators (`mod`). JT65 message to tone assembly
+with shorthand lives in `jt65code`; the other
+modes reuse their committed tone encoders. Rig
+control, TX timing, audio output, fading, and
+simulator drift terms stay out.
+
 ## Layout
 
 - `include/wsjtx/` — public C headers, one per module

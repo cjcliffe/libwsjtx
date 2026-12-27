@@ -1222,3 +1222,113 @@ fixup:
         memset(msg + 20, ' ', 2);
     }
 }
+
+/* Message to channel tones, ported from gen65.f90. The '@'
+ * branch parses a list-directed integer over the four
+ * characters past it; the shorthand branch alternates
+ * groups of four between 0 and 10*nspecial and runs out
+ * mid-group at tone 126. */
+
+static const int jt65_nprc[126] = {
+    1, 0, 0, 1, 1, 0, 0, 0, 1, 1, 1, 1, 1, 1, 0, 1, 0, 1, 0, 0,
+    0, 1, 0, 1, 1, 0, 0, 1, 0, 0, 0, 1, 1, 1, 0, 0, 1, 1, 1, 1,
+    0, 1, 1, 0, 1, 1, 1, 1, 0, 0, 0, 1, 1, 0, 1, 0, 1, 0, 1, 1,
+    0, 0, 1, 1, 0, 1, 0, 1, 0, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0, 1,
+    1, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 1, 0, 0, 1, 0, 1, 1, 0, 1,
+    0, 1, 0, 1, 0, 0, 1, 1, 0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 1, 1,
+    1, 1, 1, 1, 1, 1
+};
+
+static int jt65_atfreq(const char *s, int *nfreq)
+{
+    int i = 0, neg = 0, n = 0, ndig = 0;
+
+    while (i < 4 && s[i] == ' ')
+        i++;
+    if (i < 4 && (s[i] == '+' || s[i] == '-')) {
+        neg = s[i] == '-';
+        i++;
+    }
+    while (i < 4 && s[i] >= '0' && s[i] <= '9') {
+        n = n * 10 + (s[i] - '0');
+        ndig++;
+        i++;
+    }
+    if (ndig == 0)
+        return 0;
+    if (i < 4 && s[i] != ' ' && s[i] != ',' && s[i] != '/' &&
+        s[i] != '\0')
+        return 0;
+    *nfreq = neg ? -n : n;
+    return 1;
+}
+
+void wsjtx_jt65code_gen(wsjtx_jt65code_t *code, const char *msg0,
+    int ichk, char *msgsent, int *itone, int *itype)
+{
+    char msg[23], cok[4];
+    int dgen[12], sent[63];
+    int nspecial, ntest, i, j, k;
+    float flip;
+
+    if (msg0[0] == '@') {
+        int nfreq = 1000;
+
+        jt65_atfreq(msg0 + 1, &nfreq);
+        itone[0] = nfreq;
+        return;
+    }
+    for (i = 0; i < 22 && msg0[i] != '\0'; i++)
+        msg[i] = msg0[i];
+    for (; i < 22; i++)
+        msg[i] = ' ';
+    msg[22] = '\0';
+    for (i = 0; i < 22; i++) {
+        if (msg[0] != ' ')
+            break;
+        memmove(msg, msg + i + 1, (size_t)(22 - i - 1));
+        memset(msg + 22 - i - 1, ' ', (size_t)(i + 1));
+    }
+    wsjtx_jt65code_check(msg, cok, &nspecial, &flip);
+    ntest = flip < 0.0f ? 1 : 0;
+    if (nspecial == 0) {
+        wsjtx_jt65code_pack(code, msg, dgen, itype);
+        wsjtx_jt65code_unpack(code, dgen, msgsent);
+        memcpy(msgsent + 19, cok, 3);
+        wsjtx_jt65code_format(msgsent);
+        if (ichk != 0)
+            return;
+        wsjtx_jt65code_rs_encode(code, dgen, sent);
+        wsjtx_jt65code_interleave(sent, 1);
+        wsjtx_jt65code_gray(sent, 63, 1);
+        k = 0;
+        for (j = 0; j < 126; j++) {
+            if (jt65_nprc[j] == ntest) {
+                itone[j] = sent[k] + 2;
+                k++;
+            } else {
+                itone[j] = 0;
+            }
+        }
+    } else {
+        k = 0;
+        for (j = 0; j < 32; j++) {
+            int n;
+
+            for (n = 0; n < 4; n++) {
+                if ((j & 1) == 0)
+                    itone[k] = 0;
+                else
+                    itone[k] = 10 * nspecial;
+                k++;
+                if (k == 126)
+                    break;
+            }
+            if (k == 126)
+                break;
+        }
+        memcpy(msgsent, msg, 22);
+        msgsent[22] = '\0';
+        *itype = 7;
+    }
+}

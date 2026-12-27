@@ -61,4 +61,15 @@ void wsjtx_jt65code_interleave(int *d, int idir);
 /** Gray-code (idir > 0) or decode n symbols in place. */
 void wsjtx_jt65code_gray(int *d, int n, int idir);
 
+/** Encode msg0 into 126 channel tones. code packs and
+ *  encodes the message. msgsent takes 23 chars, itone
+ *  126 tones. Nonzero ichk stops after unpacking,
+ *  leaving itone untouched. RO/RRR/73 encode as
+ *  shorthand with itype 7. A leading '@' with a
+ *  following number writes that number to itone[0]
+ *  and nothing else; anything else unparseable
+ *  encodes as message text. */
+void wsjtx_jt65code_gen(wsjtx_jt65code_t *code, const char *msg0,
+    int ichk, char *msgsent, int *itone, int *itype);
+
 #endif
