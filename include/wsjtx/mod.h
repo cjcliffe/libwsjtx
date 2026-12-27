@@ -77,4 +77,13 @@ void wsjtx_mod_kernel_render(wsjtx_mod_t *m,
 void wsjtx_mod_ramp_c(wsjtx_complex_f *w, int start,
     int length, float denom, float direction);
 
+/** JTTY wave: kernel render with edge ramps. Tones
+ *  are nsym entries 0-3; f1 is the audio frequency.
+ *  Pass cwave for complex output or wave for real;
+ *  exactly one must be non-NULL. Writes
+ *  nsym * nss samples. */
+void wsjtx_mod_jttywave(wsjtx_mod_t *m, const int *tones,
+    int nsym, int nss, float f1,
+    wsjtx_complex_f *cwave, float *wave);
+
 #endif

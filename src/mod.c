@@ -548,9 +548,42 @@ static void wmod_integrate(double *phases, int n, double *phi,
     }
 }
 
-void wsjtx_mod_kernel_render(wsjtx_mod_t *m,
+static float wmod_emit_real(double phase)
+{
+    const float pi = 3.14159265358979323846f;
+    const float inverse_pi = 1.0f / pi;
+    const float tau_lo = -1.748455600074495e-7f;
+    const float c1 = -1.66666567325592041e-01f;
+    const float c2 = 8.33301711827516556e-03f;
+    const float c3 = -1.98066147277131677e-04f;
+    const float c4 = 2.60005481322878040e-06f;
+    const float twopi32 = 8.0f * atanf(1.0f);
+    float x = (float)phase;
+    float t = fabsf(x) * inverse_pi;
+    float x2;
+    float c;
+    float m;
+    float other;
+    int i = (int)t;
+
+    if (i > 1)
+        i = 1;
+    c = copysignf((float)i, x);
+    x = (x - c * twopi32) - c * tau_lo;
+    m = fabsf(x);
+    other = pi - m;
+    if (other < m)
+        m = other;
+    x = copysignf(m, x);
+    x2 = x * x;
+    return x + (x * x2) *
+        (c1 + x2 * (c2 + x2 * (c3 + x2 * c4)));
+}
+
+static void wmod_kernel_core(wsjtx_mod_t *m,
     const int *tones, int nsym, int nss,
-    double carrier, wsjtx_complex_f *out, int nframe)
+    double carrier, wsjtx_complex_f *out_c, float *out_r,
+    int nframe)
 {
     double twopi64 = 8.0 * atan(1.0);
     float twopi32 = 8.0f * atanf(1.0f);
@@ -564,8 +597,9 @@ void wsjtx_mod_kernel_render(wsjtx_mod_t *m,
     double phi = 0.0;
     int i;
 
-    if (m == NULL || tones == NULL || out == NULL ||
-        nsym <= 0 || nss <= 0 || nframe <= 0)
+    if (m == NULL || tones == NULL ||
+        (out_c == NULL && out_r == NULL) || nsym <= 0 ||
+        nss <= 0 || nframe <= 0)
         return;
     if (pulse_bound < 0.0f)
         pulse_bound = -pulse_bound;
@@ -627,12 +661,12 @@ void wsjtx_mod_kernel_render(wsjtx_mod_t *m,
             wmod_narrow_steps(r, n, nss, (double)t2,
                 (double)t1, (double)t0, peak, 0.0, 1.0,
                 phases);
-            if (wrap == 2) {
+            if (wrap == 2 && out_r == NULL) {
                 for (k = 0; k < n; k++) {
                     int index = (int)(phi *
                         (65536.0 / twopi64)) & 65535;
 
-                    out[first + k] = m->ctab[index];
+                    out_c[first + k] = m->ctab[index];
                     phi += phases[k] + carrier;
                     if (phi >= twopi64)
                         phi -= twopi64;
@@ -643,16 +677,69 @@ void wsjtx_mod_kernel_render(wsjtx_mod_t *m,
                 wmod_integrate(phases, n, &phi, wrap,
                     iphases);
                 for (k = 0; k < n; k++) {
-                    int index = (int)(iphases[k] *
-                        (65536.0 / twopi64)) & 65535;
+                    if (out_r == NULL) {
+                        int index = (int)(iphases[k] *
+                            (65536.0 / twopi64)) & 65535;
 
-                    out[first + k] = m->ctab[index];
+                        out_c[first + k] = m->ctab[index];
+                    } else {
+                        out_r[first + k] =
+                            wmod_emit_real(iphases[k]);
+                    }
                 }
             }
             first += n;
         } else {
             break;
         }
+    }
+}
+
+void wsjtx_mod_kernel_render(wsjtx_mod_t *m,
+    const int *tones, int nsym, int nss,
+    double carrier, wsjtx_complex_f *out, int nframe)
+{
+    if (m == NULL || tones == NULL || out == NULL ||
+        nsym <= 0 || nss <= 0 || nframe <= 0)
+        return;
+    wmod_kernel_core(m, tones, nsym, nss, carrier, out,
+        NULL, nframe);
+}
+
+void wsjtx_mod_jttywave(wsjtx_mod_t *m, const int *tones,
+    int nsym, int nss, float f1,
+    wsjtx_complex_f *cwave, float *wave)
+{
+    double carrier;
+    int nframe;
+    int nramp;
+
+    if (m == NULL || tones == NULL ||
+        (cwave == NULL && wave == NULL) || nsym <= 0 ||
+        nss <= 0)
+        return;
+    carrier = 8.0 * atan(1.0) * (double)f1 / 6000.0;
+    nframe = nsym * nss;
+    if (cwave != NULL) {
+        wmod_kernel_core(m, tones, nsym, nss, carrier,
+            cwave, NULL, nframe);
+    } else {
+        wmod_kernel_core(m, tones, nsym, nss, carrier,
+            NULL, wave, nframe);
+    }
+    nramp = (int)((float)nss / 8.0f + 0.5f);
+    if (nramp <= 0)
+        return;
+    if (cwave != NULL) {
+        wsjtx_mod_ramp_c(cwave, 0, nramp,
+            (float)(2 * nramp), -1.0f);
+        wsjtx_mod_ramp_c(cwave, nframe - nramp, nramp,
+            (float)(2 * nramp), 1.0f);
+    } else {
+        wmod_ramp_r(wave, 0, nramp, (float)(2 * nramp),
+            -1.0f);
+        wmod_ramp_r(wave, nframe - nramp, nramp,
+            (float)(2 * nramp), 1.0f);
     }
 }
 
