@@ -73,6 +73,29 @@ passes, and slot orchestration (`jt77code`, `fst4code`,
 file outputs stay out. Try `tools/fst4decode
 <file.wav>` on an FST4 recording.
 
+### WSPR
+
+WSPR-2 and WSPR-15 decode end to end: message layer,
+sync search, noncoherent demodulation, Fano and stack
+sequential decode with the OSD retry, and slot
+orchestration (`wsprcode`, `wsprsync`, `wsprdemod`,
+`wsprdecode`, `wsprslot`). File outputs, the wisdom
+file, and live capture stay out; the hash table
+resolves against a caller-provided list. Try
+`tools/wsprdecode <file.wav>` on a WSPR recording.
+
+### JT4
+
+Submodes A-G decode end to end: message layer, sync
+search, coherent per-width demodulation, Fano decode
+with the deep correlative fallback, message
+averaging, and slot orchestration (`jt4code`,
+`jt4sync`, `jt4demod`, `jt4decode`, `jt4slot`). Timer
+output, the average-message file, and live capture
+stay out; the deep search resolves against a
+caller-provided list. Try `tools/jt4decode
+<file.wav>` on a JT4 recording.
+
 ## Layout
 
 - `include/wsjtx/` — public C headers, one per module
