@@ -504,12 +504,21 @@ static void wspr_append(char *dst, size_t cap, const char *src,
     size_t nmax)
 {
     size_t dlen = strlen(dst);
-    size_t i;
+    size_t slen = strlen(src);
+    size_t avail;
 
-    for (i = 0; i < nmax && src[i] != '\0' &&
-        dlen + 1 < cap; i++)
-        dst[dlen++] = src[i];
-    dst[dlen] = '\0';
+    if (dlen >= cap) {
+        if (cap > 0)
+            dst[cap - 1] = '\0';
+        return;
+    }
+    avail = cap - 1 - dlen;
+    if (slen > nmax)
+        slen = nmax;
+    if (slen > avail)
+        slen = avail;
+    memcpy(dst + dlen, src, slen);
+    dst[dlen + slen] = '\0';
 }
 
 static void wspr_copy(char *dst, size_t cap, const char *src)
