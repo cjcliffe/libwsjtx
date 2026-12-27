@@ -110,6 +110,16 @@ list resolves against the identity context. Try
 `tools/msk144decode <file.wav>` on an MSK144
 recording.
 
+### Echo
+
+EME echo measurement decodes end to end: message
+layer, EchoCall decode with the analytic front end
+and tone shift, and slot orchestration with capture
+averaging, the SNR estimate, and the quality score
+(`echocode`, `echodecode`, `echoslot`). The sleep
+call and live capture stay out. Try
+`tools/echodecode <file.wav>` on an Echo recording.
+
 ## Layout
 
 - `include/wsjtx/` — public C headers, one per module
