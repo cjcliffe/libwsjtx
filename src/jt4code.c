@@ -101,18 +101,36 @@ static int jt4_atfreq(const char *s, int *nfreq)
     return 1;
 }
 
-void wsjtx_jt4code_gen4(wsjtx_jt65code_t *code, const char *msg0,
-    int ichk, char *msgsent, int *itone, int *itype)
+void wsjtx_jt4code_encode4(wsjtx_jt65code_t *code,
+    const char *message, int *ncode)
 {
-    char msg[23];
     char chk[23];
     char cok[4];
     int dgen[12];
     int8_t data0[13];
     int8_t sym[206];
     int8_t scr[206];
-    int i, i1, nspecial, itype0;
+    int i, nspecial, itype0;
     float flip;
+
+    memcpy(chk, message, 22);
+    chk[22] = '\0';
+    wsjtx_jt65code_check(chk, cok, &nspecial, &flip);
+    wsjtx_jt65code_pack(code, chk, dgen, &itype0);
+    wsjtx_jt9code_entail(dgen, data0);
+    wsjtx_jt9code_encode232(data0, 206, sym);
+    wsjtx_jt9code_interleave9(sym, 1, scr);
+    for (i = 0; i < 206; i++)
+        ncode[i] = scr[i];
+}
+
+void wsjtx_jt4code_gen4(wsjtx_jt65code_t *code, const char *msg0,
+    int ichk, char *msgsent, int *itone, int *itype)
+{
+    char msg[23];
+    int dgen[12];
+    int ncode[206];
+    int i, i1;
 
     if (msg0[0] == '@') {
         int nfreq = 1000;
@@ -137,12 +155,7 @@ void wsjtx_jt4code_gen4(wsjtx_jt65code_t *code, const char *msg0,
     wsjtx_jt65code_unpack(code, dgen, msgsent);
     if (ichk != 0)
         return;
-    memcpy(chk, msg, sizeof(chk));
-    wsjtx_jt65code_check(chk, cok, &nspecial, &flip);
-    wsjtx_jt65code_pack(code, chk, dgen, &itype0);
-    wsjtx_jt9code_entail(dgen, data0);
-    wsjtx_jt9code_encode232(data0, 206, sym);
-    wsjtx_jt9code_interleave9(sym, 1, scr);
+    wsjtx_jt4code_encode4(code, msg, ncode);
     i1 = -1;
     for (i = 0; i < 22; i++) {
         if (msg[i] == '-') {
@@ -156,6 +169,6 @@ void wsjtx_jt4code_gen4(wsjtx_jt65code_t *code, const char *msg0,
         if (i1 >= 8 && i1 + 1 < 22 && msg[i1 + 1] >= '0' &&
             msg[i1 + 1] <= '3')
             sync = 1 - sync;
-        itone[i] = 2 * scr[i] + sync;
+        itone[i] = 2 * ncode[i] + sync;
     }
 }

@@ -89,7 +89,7 @@ static int jt9_parity(unsigned n)
     return (int)(n & 1u);
 }
 
-void wsjtx_jt9decode_fano232(wsjtx_jt9decode_t *d,
+static void jt9_fano232_core(const int mettab[256][2], int ndelta,
     const int8_t *sym, int nbits, int maxcycles, int8_t *dat,
     int *ncycles, int *metric, int *ierr)
 {
@@ -102,6 +102,9 @@ void wsjtx_jt9decode_fano232(wsjtx_jt9decode_t *d,
     int ii[WSJTX_JT9DECODE_MAXBITS + 1];
     int ntail, np, nt, i, nbytes;
 
+    /* The tail scan reads nodes the failed search never
+     * visited; zeroed beats upstream garbage there. */
+    memset(nstate, 0, sizeof(nstate));
     if (nbits < 1 || nbits > WSJTX_JT9DECODE_MAXBITS) {
         for (i = 0; i < WSJTX_JT9DECODE_MAXBYTES; i++)
             dat[i] = 0;
@@ -115,14 +118,14 @@ void wsjtx_jt9decode_fano232(wsjtx_jt9decode_t *d,
         int i4a = sym[2 * np];
         int i4b = sym[2 * np + 1];
 
-        metrics[np][0] = d->mettab[i4a + 128][0] +
-            d->mettab[i4b + 128][0];
-        metrics[np][1] = d->mettab[i4a + 128][0] +
-            d->mettab[i4b + 128][1];
-        metrics[np][2] = d->mettab[i4a + 128][1] +
-            d->mettab[i4b + 128][0];
-        metrics[np][3] = d->mettab[i4a + 128][1] +
-            d->mettab[i4b + 128][1];
+        metrics[np][0] = mettab[i4a + 128][0] +
+            mettab[i4b + 128][0];
+        metrics[np][1] = mettab[i4a + 128][0] +
+            mettab[i4b + 128][1];
+        metrics[np][2] = mettab[i4a + 128][1] +
+            mettab[i4b + 128][0];
+        metrics[np][3] = mettab[i4a + 128][1] +
+            mettab[i4b + 128][1];
     }
     np = 0;
     nstate[np] = 0;
@@ -157,8 +160,8 @@ void wsjtx_jt9decode_fano232(wsjtx_jt9decode_t *d,
             uint32_t n;
             int lsym;
 
-            if (gamma[np] < nt + d->ndelta)
-                nt += d->ndelta * ((ngamma - nt) / d->ndelta);
+            if (gamma[np] < nt + ndelta)
+                nt += ndelta * ((ngamma - nt) / ndelta);
             gamma[np + 1] = ngamma;
             nstate[np + 1] = nstate[np] << 1;
             np++;
@@ -195,7 +198,7 @@ void wsjtx_jt9decode_fano232(wsjtx_jt9decode_t *d,
                 if (np > 0 && gamma[np - 1] < nt)
                     noback = 1;
                 if (noback) {
-                    nt -= d->ndelta;
+                    nt -= ndelta;
                     if (ii[np] != 0) {
                         ii[np] = 0;
                         nstate[np] ^= 1u;
@@ -230,6 +233,22 @@ void wsjtx_jt9decode_fano232(wsjtx_jt9decode_t *d,
         if (iter >= maxcycles * nbits)
             *ierr = -1;
     }
+}
+
+void wsjtx_jt9decode_fano232(wsjtx_jt9decode_t *d,
+    const int8_t *sym, int nbits, int maxcycles, int8_t *dat,
+    int *ncycles, int *metric, int *ierr)
+{
+    jt9_fano232_core(d->mettab, d->ndelta, sym, nbits,
+        maxcycles, dat, ncycles, metric, ierr);
+}
+
+void wsjtx_jt9decode_fano232_table(const int mettab[256][2],
+    int ndelta, const int8_t *sym, int nbits, int maxcycles,
+    int8_t *dat, int *ncycles, int *metric, int *ierr)
+{
+    jt9_fano232_core(mettab, ndelta, sym, nbits, maxcycles,
+        dat, ncycles, metric, ierr);
 }
 
 void wsjtx_jt9decode_jt9fano(wsjtx_jt9decode_t *d,

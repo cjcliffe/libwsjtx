@@ -25,6 +25,13 @@ extern const int wsjtx_jt4code_npr[207];
  *  ndelta takes the threshold step. */
 void wsjtx_jt4code_getmet(int mettab[256][2], int *ndelta);
 
+/** Encode a 22-char message image to 206 convolutional
+ *  bits: check, pack, tail extension, convolutional
+ *  encode, and interleave. code packs the message.
+ *  ncode takes 206 bits as ints. */
+void wsjtx_jt4code_encode4(wsjtx_jt65code_t *code,
+    const char *message, int *ncode);
+
 /** Encode msg0 into 206 channel tones. code packs and
  *  unpacks the message. msgsent takes 23 chars, itone
  *  206 tones. Nonzero ichk stops after unpacking,

@@ -31,6 +31,15 @@ void wsjtx_jt9decode_fano232(wsjtx_jt9decode_t *d,
     const int8_t *sym, int nbits, int maxcycles, int8_t *dat,
     int *ncycles, int *metric, int *ierr);
 
+/** Fano sequential decode with a caller-provided metric
+ *  table and threshold step, for modes whose tables
+ *  differ from the workspace one. mettab takes [256][2]
+ *  indexed by symbol + 128. Otherwise identical to the
+ *  workspace entry point. */
+void wsjtx_jt9decode_fano232_table(const int mettab[256][2],
+    int ndelta, const int8_t *sym, int nbits, int maxcycles,
+    int8_t *dat, int *ncycles, int *metric, int *ierr);
+
 /** Decode 206 soft symbols at the given limit. msg takes
  *  23 chars: blank-padded message plus NUL, all blanks on
  *  erasure. nlim takes the cycle count per channel bit. */
