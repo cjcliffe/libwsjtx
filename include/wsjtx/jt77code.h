@@ -7,6 +7,9 @@
  *  decoders. Handles standard and contest messages, callsign
  *  hashes with the recent-call cache, grids, and free text. */
 
+/** Entries in the recent-call cache. */
+#define WSJTX_JT77_MAXRECENT 10
+
 typedef struct wsjtx_jt77code wsjtx_jt77code_t;
 
 wsjtx_jt77code_t *wsjtx_jt77code_alloc(void);
@@ -43,6 +46,11 @@ int wsjtx_jt77code_is_standard_call(const char callsign12[12]);
  *  short, and <...> calls leave the outputs untouched. */
 void wsjtx_jt77code_save_hash_call(wsjtx_jt77code_t *c,
     const char callsign13[13], int *n10, int *n12, int *n22);
+
+/** Copy the 13-character space-padded recent call at
+ *  index (zero-based) into out. */
+void wsjtx_jt77code_recent_call(wsjtx_jt77code_t *c, int index,
+    char out[13]);
 
 /** Pack a 13-character space-padded callsign or token into 28
  *  bits. Returns the 28-bit value masked to range. */

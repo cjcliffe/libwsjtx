@@ -286,6 +286,12 @@ void wsjtx_jt77code_save_hash_call(wsjtx_jt77code_t *c,
         c->nzhash++;
 }
 
+void wsjtx_jt77code_recent_call(wsjtx_jt77code_t *c, int index,
+    char out[13])
+{
+    memcpy(out, c->recent_calls[index], 13);
+}
+
 static void jt77_add_recent(wsjtx_jt77code_t *c, const char *callsign)
 {
     int i, ladd = 1;

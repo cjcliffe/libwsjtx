@@ -193,4 +193,13 @@ void wsjtx_synth_msk144(const int *itone, int nframes,
     float f0, float snrdb, float xdt, uint32_t seed,
     int16_t *out);
 
+#define WSJTX_SYNTH_MSK40NSYM 40
+
+/** Render one MSK144 capture with nframes back-to-back
+ *  40-bit short frames from 40 channel bits, values
+ *  0-1, otherwise like the long frames. */
+void wsjtx_synth_msk40(const int *itone, int nframes,
+    float f0, float snrdb, float xdt, uint32_t seed,
+    int16_t *out);
+
 #endif
