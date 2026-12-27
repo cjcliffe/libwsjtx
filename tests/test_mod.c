@@ -671,6 +671,49 @@ int main(void)
         wsjtx_fst4slot_free(slot);
     }
     {
+        wsjtx_fst4slot_t *slot = wsjtx_fst4slot_alloc();
+        wsjtx_fst4slot_opts_t opts;
+        static int tonesw[160];
+        static float wavew[160 * 8200 + 1];
+        static int16_t pcmw[120 * 12000];
+        struct trip_cap cap;
+        char c77[77];
+        int i3, n3;
+        int codeword[240];
+        int8_t msgbits[101];
+        int iwspr = 0;
+
+        memset(&cap, 0, sizeof(cap));
+        wsjtx_synth_noisen(4242u, pcmw, 120 * 12000);
+        wsjtx_jt77code_pack77(jc, "K1ABC FN42 33", &i3,
+            &n3, c77);
+        check("trip fst4w pack", i3 == 0 && n3 == 6);
+        wsjtx_fst4code_encode(f4, c77, i3, n3, tonesw,
+            codeword, msgbits, &iwspr);
+        check("trip fst4w wpath", iwspr == 1);
+        wsjtx_mod_fst4wave(m, tonesw, 160, 8200,
+            12000.0f, 1, 1500.0f, 1, NULL, wavew);
+        trip_place(wavew, 160 * 8200 + 1, 12000, pcmw);
+        memset(&opts, 0, sizeof(opts));
+        opts.ndepth = 2;
+        opts.nexp = 768;
+        opts.nutc = 123456;
+        opts.ntrperiod = 120;
+        opts.nfa = 1400;
+        opts.nfb = 1600;
+        opts.nfqso = 1500;
+        opts.ntol = 10;
+        opts.iwspr = 1;
+        opts.mycall = "KA1ABC";
+        opts.hiscall = "WB9XYZ";
+        check("trip fst4w rc", slot != NULL &&
+            wsjtx_fst4slot_decode(slot, pcmw, &opts,
+                tripf4_cb, NULL, &cap) == 0);
+        check("trip fst4w text", cap.ndec == 1 &&
+            strncmp(cap.msg, "K1ABC FN42 33", 12) == 0);
+        wsjtx_fst4slot_free(slot);
+    }
+    {
         wsjtx_jttyslot_t *slot = wsjtx_jttyslot_alloc();
         wsjtx_jttyslot_opts_t opts;
         static int payload[34];
