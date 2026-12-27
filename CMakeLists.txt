@@ -104,6 +104,7 @@ add_library(wsjtx STATIC
     src/msk144demod.c
     src/msk144spd.c
     src/msk144lpd.c
+    src/msk144slot.c
 )
 target_include_directories(wsjtx PUBLIC
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
