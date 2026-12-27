@@ -849,3 +849,56 @@ void wsjtx_synth_wsprmix(const int *itone1, float f1, float snr1,
     free(sa);
     free(sb);
 }
+
+void wsjtx_synth_jt4(const int *itone, int nsubmode, float f0,
+    float snrdb, float xdt, float drift, uint32_t seed,
+    int16_t *out)
+{
+    static const int nch[7] = { 1, 2, 4, 9, 18, 36, 72 };
+    double dt = 1.0 / SYNTH_RATE;
+    double twopi = 8.0 * atan(1.0);
+    double phi = 0.0;
+    double baud = 12000.0 / WSJTX_SYNTH_JT4NSPS;
+    float sig = sqrtf(2.0f * 2500.0f / 6000.0f) *
+        powf(10.0f, 0.05f * snrdb);
+    double scale = SYNTH_RMS;
+    double df;
+    int n, i, k, isym;
+
+    if (nsubmode < 0)
+        nsubmode = 0;
+    if (nsubmode > 6)
+        nsubmode = 6;
+    df = baud * nch[nsubmode];
+    if (snrdb >= 90.0f) {
+        sig = 1.0;
+        scale = 32767.0;
+    }
+    synth_lcg = seed;
+    k = (int)((xdt + 1.0f) * SYNTH_RATE);
+    for (n = 0; n < WSJTX_SYNTH_N; n++)
+        out[n] = 0;
+    /* The symbol index counts from 1 like the simulator,
+     * leaving the first symbol one sample short. */
+    for (i = 1; i <= WSJTX_SYNTH_N; i++) {
+        double freq, dphi;
+        float xphi, v;
+
+        isym = i / WSJTX_SYNTH_JT4NSPS + 1;
+        if (isym > WSJTX_SYNTH_JT4NSYM)
+            break;
+        freq = f0 + drift * i * dt / 60.0 +
+            itone[isym - 1] * df;
+        dphi = twopi * freq * dt;
+        phi += dphi;
+        if (phi > twopi)
+            phi -= twopi;
+        xphi = (float)phi;
+        v = sig * sinf(xphi);
+        if (snrdb < 90.0f)
+            v += synth_noise();
+        k++;
+        if (k >= 1 && k <= WSJTX_SYNTH_N)
+            out[k - 1] = (int16_t)synth_quant((float)(scale * v));
+    }
+}

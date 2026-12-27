@@ -162,4 +162,19 @@ void wsjtx_synth_wsprmix(const int *itone1, float f1, float snr1,
 void wsjtx_synth_wspr15(const int *itone, float f0, float snrdb,
     float xdt, float drift, uint32_t seed, int16_t *out);
 
+/** JT4 symbol count and samples per symbol at 12 kHz. */
+#define WSJTX_SYNTH_JT4NSYM 206
+#define WSJTX_SYNTH_JT4NSPS 2742
+
+/** Render one JT4 frame (WSJTX_SYNTH_N samples) from 206
+ *  channel tones, values 0-3: phase-continuous 4-FSK at
+ *  f0 Hz, honest snrdb, starting at xdt + 1.0 s with
+ *  drift Hz/min and LCG noise from seed. nsubmode 0-6
+ *  selects submodes A-G. snrdb at 90 or more renders
+ *  signal only at full scale, matching the oracle
+ *  simulator convention. */
+void wsjtx_synth_jt4(const int *itone, int nsubmode, float f0,
+    float snrdb, float xdt, float drift, uint32_t seed,
+    int16_t *out);
+
 #endif
