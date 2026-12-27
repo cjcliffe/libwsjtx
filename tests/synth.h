@@ -140,11 +140,12 @@ void wsjtx_synth_fst4mix(const int *itone1, int nsec, float f1,
 /** Render one WSPR capture (WSJTX_SYNTH_WSPRN samples)
  *  from 162 channel tones, values 0-3: phase-continuous
  *  4-FSK at f0 Hz, honest snrdb, starting at xdt + 2.0 s
- *  with LCG noise from seed. snrdb at 90 or more renders
+ *  with drift Hz/min and LCG noise from seed. snrdb at
+ *  90 or more renders
  *  signal only at full scale, matching the oracle
  *  simulator convention. */
 void wsjtx_synth_wspr(const int *itone, float f0, float snrdb,
-    float xdt, uint32_t seed, int16_t *out);
+    float xdt, float drift, uint32_t seed, int16_t *out);
 
 /** Two-signal WSPR mix: render each pair at half scale
  *  and add. Each render gets its own noise realization. */
