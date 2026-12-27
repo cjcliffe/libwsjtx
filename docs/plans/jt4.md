@@ -33,12 +33,14 @@ explicit workspace state.
 
 ## Units
 
-0. Oracle and synth. The upstream encoder, simulator,
-   and a spike driver over the sync, demodulation, and
-   decode routines build outside the product build for
-   truth. The C test synth renders the 4-FSK modulator
-   procedurally from channel symbols at the decode
-   rate; verification compares the render against
+0. Oracle and synth. Done. The upstream encoder,
+   simulator, and a spike driver over the sync,
+   demodulation, and decode routines build outside
+   the product build for truth; the simulator FFT
+   calls run through a kiss-backed shim. The C test
+   synth renders the 4-FSK modulator procedurally
+   from channel symbols at the decode rate;
+   verification compares the render against
    simulator output and round-trips a synth file
    through the oracle decode.
 

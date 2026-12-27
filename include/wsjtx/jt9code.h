@@ -31,7 +31,7 @@ void wsjtx_jt9code_encode232(const int8_t *dat, int nsym,
 
 /** Bit-reversal interleave over 206 bits. ndir nonzero
  *  scrambles, zero unscrambles. ia and ib take 206 bytes
- *  and may alias. */
+ *  each and must not overlap. */
 void wsjtx_jt9code_interleave9(const int8_t *ia, int ndir,
     int8_t *ib);
 
