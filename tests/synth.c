@@ -1106,6 +1106,119 @@ void wsjtx_synth_jtty(const int *itone, int nsym, int nsps,
     free(full);
 }
 
+void wsjtx_synth_jttybb(const int *itone, int nsym, int nss,
+    float snrdb, float xdt, uint32_t seed,
+    wsjtx_complex_f *out, int nout)
+{
+    float pi = 4.0f * atanf(1.0f);
+    float twopi = 2.0f * pi;
+    float dt = 1.0f / 6000.0f;
+    float bt = 2.0f;
+    float c = pi * sqrtf(2.0f / logf(2.0f));
+    float dphi_peak = twopi * (6000.0f / (float)nss) * dt;
+    float sig = sqrtf(2.0f * 2500.0f / 6000.0f) *
+        powf(10.0f, 0.05f * snrdb);
+    float *dphi = (float *)calloc((size_t)(nsym + 2) * nss,
+        sizeof(float));
+    wsjtx_complex_f *wave = (wsjtx_complex_f *)malloc(
+        (size_t)nsym * nss * sizeof(*wave));
+    float t = xdt * 6000.0f;
+    int shift = (int)floorf(t);
+    float frac = t - (float)shift;
+    int nramp = nss / 8;
+    float phi = 0.0f;
+    float peak = 0.0f;
+    float fac;
+    int clean = snrdb >= 90.0f;
+    int i, j, n;
+
+    if (snrdb > 90.0f)
+        sig = 1.0f;
+    if (dphi == NULL || wave == NULL) {
+        memset(out, 0, (size_t)nout * sizeof(*out));
+        free(dphi);
+        free(wave);
+        return;
+    }
+    for (j = 0; j < nsym; j++) {
+        int ib = j * nss;
+
+        for (i = 0; i < 3 * nss; i++) {
+            float tt = ((float)i - frac + 1.0f -
+                1.5f * nss) / (float)nss;
+
+            dphi[ib + i] += dphi_peak *
+                synth_gfsk(bt, tt, c) * (float)itone[j];
+        }
+    }
+    for (i = 0; i < 2 * nss; i++) {
+        float tt = ((float)(nss + i) - frac + 1.0f -
+            1.5f * nss) / (float)nss;
+
+        dphi[i] += dphi_peak * synth_gfsk(bt, tt, c) *
+            (float)itone[0];
+    }
+    for (i = 0; i < 2 * nss; i++) {
+        float tt = ((float)i - frac + 1.0f - 1.5f * nss) /
+            (float)nss;
+
+        dphi[nsym * nss + i] += dphi_peak *
+            synth_gfsk(bt, tt, c) * (float)itone[nsym - 1];
+    }
+    for (n = 0; n < nsym * nss; n++) {
+        j = nss + n;
+        wave[n].re = cosf(phi);
+        wave[n].im = sinf(phi);
+        phi = fmodf(phi + dphi[j], twopi);
+        if (phi < 0.0f)
+            phi += twopi;
+    }
+    for (i = 0; i < nramp; i++) {
+        float w = (1.0f - cosf(twopi * (float)i /
+            (2.0f * (float)nramp))) / 2.0f;
+
+        wave[i].re *= w;
+        wave[i].im *= w;
+        w = (1.0f + cosf(twopi * (float)i /
+            (2.0f * (float)nramp))) / 2.0f;
+        wave[nsym * nss - nramp + i].re *= w;
+        wave[nsym * nss - nramp + i].im *= w;
+    }
+    synth_lcg = seed;
+    for (n = 0; n < nout; n++) {
+        int src = n - shift;
+        float vr = 0.0f;
+        float vi = 0.0f;
+
+        if (src >= 0 && src < nsym * nss) {
+            vr = sig * wave[src].re;
+            vi = sig * wave[src].im;
+        }
+        if (!clean) {
+            float inv = 1.0f / sqrtf(2.0f);
+
+            vr = (vr + synth_noise() * inv) * 100.0f;
+            vi = (vi + synth_noise() * inv) * 100.0f;
+        } else {
+            float m = sqrtf(vr * vr + vi * vi);
+
+            if (m > peak)
+                peak = m;
+        }
+        out[n].re = vr;
+        out[n].im = vi;
+    }
+    fac = clean && peak > 0.0f ? 1.0f / peak : 1.0f;
+    if (fac != 1.0f) {
+        for (n = 0; n < nout; n++) {
+            out[n].re *= fac;
+            out[n].im *= fac;
+        }
+    }
+    free(dphi);
+    free(wave);
+}
+
 void wsjtx_synth_msk40(const int *itone, int nframes, float f0,
     float snrdb, float xdt, uint32_t seed, int16_t *out)
 {

@@ -6,6 +6,7 @@
  *  the test suite so both sides render identical samples. */
 
 #include <stdint.h>
+#include <wsjtx/complex.h>
 #include <wsjtx/jt65code.h>
 
 /** Samples per generated wav, 52 s at 12 kHz. */
@@ -220,6 +221,17 @@ void wsjtx_synth_echo(const int *itone, float f0, float fdop,
 void wsjtx_synth_jtty(const int *itone, int nsym, int nsps,
     float f0, float snrdb, float xdt, uint32_t seed,
     int16_t *out, int nout);
+/** Render JTTY 4-GFSK with BT 2.0 as complex baseband
+ *  at 6000 Sa/s from nsym tones, values 0-3, at nss
+ *  samples per symbol with honest snrdb: cosine ramps
+ *  over the first and last nss/8 samples, the wave
+ *  placed xdt seconds in with fractional-sample pulse
+ *  timing into nout samples of complex LCG noise from
+ *  seed scaled to rms 100, or peak-normalized when
+ *  snrdb reaches 90. */
+void wsjtx_synth_jttybb(const int *itone, int nsym, int nss,
+    float snrdb, float xdt, uint32_t seed,
+    wsjtx_complex_f *out, int nout);
 
 #define WSJTX_SYNTH_MSK40NSYM 40
 

@@ -105,6 +105,7 @@ add_library(wsjtx STATIC
     src/jttycode.c
     src/jttyfec.c
     src/jttysync.c
+    src/jttydemod.c
     src/msk144code.c
     src/msk144sync.c
     src/msk144demod.c
