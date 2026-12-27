@@ -177,4 +177,20 @@ void wsjtx_synth_jt4(const int *itone, int nsubmode, float f0,
     float snrdb, float xdt, float drift, uint32_t seed,
     int16_t *out);
 
+/** MSK144 capture length, bits per frame, and samples
+ *  per bit at 12 kHz. */
+#define WSJTX_SYNTH_MSK144N (15 * 12000)
+#define WSJTX_SYNTH_MSK144NSYM 144
+#define WSJTX_SYNTH_MSK144NSPS 6
+
+/** Render one MSK144 capture (WSJTX_SYNTH_MSK144N
+ *  samples) with nframes back-to-back frames from 144
+ *  channel bits, values 0-1: phase-continuous MSK at
+ *  f0 Hz plus or minus 500 Hz, honest snrdb, starting
+ *  at xdt + 1.0 s with LCG noise from seed. snrdb at
+ *  90 or more renders signal only at full scale. */
+void wsjtx_synth_msk144(const int *itone, int nframes,
+    float f0, float snrdb, float xdt, uint32_t seed,
+    int16_t *out);
+
 #endif

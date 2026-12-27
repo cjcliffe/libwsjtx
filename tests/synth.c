@@ -902,3 +902,46 @@ void wsjtx_synth_jt4(const int *itone, int nsubmode, float f0,
             out[k - 1] = (int16_t)synth_quant((float)(scale * v));
     }
 }
+
+void wsjtx_synth_msk144(const int *itone, int nframes, float f0,
+    float snrdb, float xdt, uint32_t seed, int16_t *out)
+{
+    double dt = 1.0 / SYNTH_RATE;
+    double twopi = 8.0 * atan(1.0);
+    double phi = 0.0;
+    float sig = sqrtf(2.0f * 2500.0f / 6000.0f) *
+        powf(10.0f, 0.05f * snrdb);
+    double scale = SYNTH_RMS;
+    int nbits = nframes * WSJTX_SYNTH_MSK144NSYM;
+    int n, i, k, isym;
+
+    if (snrdb >= 90.0f) {
+        sig = 1.0;
+        scale = 32767.0;
+    }
+    synth_lcg = seed;
+    k = (int)((xdt + 1.0f) * SYNTH_RATE);
+    for (n = 0; n < WSJTX_SYNTH_MSK144N; n++)
+        out[n] = 0;
+    for (i = 1; i <= WSJTX_SYNTH_MSK144N; i++) {
+        double freq, dphi;
+        float xphi, v;
+
+        isym = i / WSJTX_SYNTH_MSK144NSPS + 1;
+        if (isym > nbits)
+            break;
+        freq = f0 + (itone[(isym - 1) % WSJTX_SYNTH_MSK144NSYM] ?
+            500.0 : -500.0);
+        dphi = twopi * freq * dt;
+        phi += dphi;
+        if (phi > twopi)
+            phi -= twopi;
+        xphi = (float)phi;
+        v = sig * sinf(xphi);
+        if (snrdb < 90.0f)
+            v += synth_noise();
+        k++;
+        if (k >= 1 && k <= WSJTX_SYNTH_MSK144N)
+            out[k - 1] = (int16_t)synth_quant((float)(scale * v));
+    }
+}
