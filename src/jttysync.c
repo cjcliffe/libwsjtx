@@ -1020,6 +1020,15 @@ void wsjtx_jttysync_record_ch0(wsjtx_jttysync_t *sync,
 int wsjtx_jttysync_channel(wsjtx_jttysync_t *sync, int ichan,
     int nc, float smin, wsjtx_jttycand_t *cand, int maxcand)
 {
+    return wsjtx_jttysync_channel_cb(sync, ichan, nc, smin,
+        cand, maxcand, NULL, NULL);
+}
+
+int wsjtx_jttysync_channel_cb(wsjtx_jttysync_t *sync,
+    int ichan, int nc, float smin,
+    wsjtx_jttycand_t *cand, int maxcand,
+    wsjtx_jttysync_pickcb cb, void *ctx)
+{
     float fc;
     float fwid;
     int ja;
@@ -1132,8 +1141,16 @@ int wsjtx_jttysync_channel(wsjtx_jttysync_t *sync, int ichan,
         cand[n].xdt = xdt;
         cand[n].snrdb = snrdb;
         n++;
+        if (cb != NULL)
+            cb(ctx, &cand[n - 1]);
     }
     return n;
+}
+
+void wsjtx_jttysync_window(const wsjtx_jttysync_t *sync,
+    int ichan, float *fc, float *fwid)
+{
+    jsync_channel_window(sync, ichan, fc, fwid);
 }
 
 int wsjtx_jttysync_sweep(wsjtx_jttysync_t *sync,

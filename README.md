@@ -120,6 +120,19 @@ averaging, the SNR estimate, and the quality score
 call and live capture stay out. Try
 `tools/echodecode <file.wav>` on an Echo recording.
 
+### JTTY
+
+Contest QSOs decode end to end: message layer with
+exchange profiles, CRC and tail-biting error
+control, sync search with peak refinement, payload
+demodulation, frame decode with the re-encoded SNR,
+and slot orchestration with subtraction, retro
+re-sweeps, message assembly, and alias rejection
+(`jttycode`, `jttyfec`, `jttysync`, `jttydemod`,
+`jttydecode`, `jttyslot`). Live capture, the receive
+context, and file output stay out. Try
+`tools/jttydecode <file.wav>` on a JTTY recording.
+
 ## Layout
 
 - `include/wsjtx/` — public C headers, one per module

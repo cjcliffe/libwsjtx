@@ -61,6 +61,24 @@ void wsjtx_jttysync_record_ch0(wsjtx_jttysync_t *sync,
 int wsjtx_jttysync_channel(wsjtx_jttysync_t *sync, int ichan,
     int nc, float smin, wsjtx_jttycand_t *cand, int maxcand);
 
+/** Per-pick callback, fired after each stored
+ *  candidate so the caller can decode and
+ *  subtract before the next pick gates. */
+typedef void (*wsjtx_jttysync_pickcb)(void *ctx,
+    const wsjtx_jttycand_t *cand);
+
+/** Search one channel with a per-pick callback.
+ *  cb may be NULL to skip it. */
+int wsjtx_jttysync_channel_cb(wsjtx_jttysync_t *sync,
+    int ichan, int nc, float smin,
+    wsjtx_jttycand_t *cand, int maxcand,
+    wsjtx_jttysync_pickcb cb, void *ctx);
+
+/** Report a channel's center frequency and half
+ *  width in Hz. */
+void wsjtx_jttysync_window(const wsjtx_jttysync_t *sync,
+    int ichan, float *fc, float *fwid);
+
 /** Convenience sweep: load, channel 0, then the
  *  fixed channels. Returns the candidate count. */
 int wsjtx_jttysync_sweep(wsjtx_jttysync_t *sync,

@@ -233,6 +233,14 @@ void wsjtx_synth_jttybb(const int *itone, int nsym, int nss,
     float snrdb, float xdt, uint32_t seed,
     wsjtx_complex_f *out, int nout);
 
+/** Sum of nsegs independent JTTY renders, each with its
+ *  own tone table, length, frequency, honest snrdb,
+ *  placement, and noise from seed stepped by segment.
+ *  Clips to int16. Zero segments render pure noise. */
+void wsjtx_synth_jttymix(const int **tones, const int *nsyms,
+    int nsegs, int nsps, const float *f0, const float *snrdb,
+    const float *xdt, uint32_t seed, int16_t *out, int nout);
+
 #define WSJTX_SYNTH_MSK40NSYM 40
 
 /** Render one MSK144 capture with nframes back-to-back

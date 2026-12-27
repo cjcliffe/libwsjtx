@@ -1219,6 +1219,45 @@ void wsjtx_synth_jttybb(const int *itone, int nsym, int nss,
     free(wave);
 }
 
+void wsjtx_synth_jttymix(const int **tones, const int *nsyms,
+    int nsegs, int nsps, const float *f0, const float *snrdb,
+    const float *xdt, uint32_t seed, int16_t *out, int nout)
+{
+    int32_t *acc = (int32_t *)calloc((size_t)nout,
+        sizeof(int32_t));
+    int16_t *tmp = (int16_t *)malloc((size_t)nout *
+        sizeof(int16_t));
+    int k, n;
+
+    if (nsegs <= 0) {
+        free(acc);
+        free(tmp);
+        wsjtx_synth_noisen(seed, out, nout);
+        return;
+    }
+    if (acc == NULL || tmp == NULL) {
+        memset(out, 0, (size_t)nout * sizeof(*out));
+        free(acc);
+        free(tmp);
+        return;
+    }
+    for (k = 0; k < nsegs; k++) {
+        wsjtx_synth_jtty(tones[k], nsyms[k], nsps, f0[k],
+            snrdb[k], xdt[k], seed + (uint32_t)k * 0x9e3779b9u,
+            tmp, nout);
+        for (n = 0; n < nout; n++)
+            acc[n] += tmp[n];
+    }
+    for (n = 0; n < nout; n++) {
+        int v = acc[n] < -32768 ? -32768 :
+            acc[n] > 32767 ? 32767 : acc[n];
+
+        out[n] = (int16_t)v;
+    }
+    free(acc);
+    free(tmp);
+}
+
 void wsjtx_synth_msk40(const int *itone, int nframes, float f0,
     float snrdb, float xdt, uint32_t seed, int16_t *out)
 {

@@ -1,0 +1,1527 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+#include <math.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <wsjtx/complex.h>
+#include <wsjtx/fft.h>
+#include <wsjtx/jttycode.h>
+#include <wsjtx/jttydecode.h>
+#include <wsjtx/jttyfec.h>
+#include <wsjtx/jttyslot.h>
+#include <wsjtx/jttysync.h>
+
+/* Slot decode ported from WSJT-X lib/jtty/jtty_mdecode.f90
+ * jtty_mdecode and jtty_mdecode_step, lib/jtty/rjtty_sub.f90
+ * stepping, and lib/jtty/subtract_jtty.f90 with the taken
+ * paths of lib/waveform_kernels.f90 render_gfsk. The
+ * surface and mixer caches stay out as pure recomputation;
+ * live capture, the receive context, and file output stay
+ * out with it. */
+
+#define JSLOT_MAXCAND 100
+#define JSLOT_NSYNC_SYM 13
+#define JSLOT_NCHAN_SYM 46
+#define JSLOT_NFRAME_SYM 59
+#define JSLOT_FSAMPLE 6000.0f
+#define JSLOT_MAX_ACTIVE 30
+#define JSLOT_MAX_RECENT 480
+#define JSLOT_MAX_GAP 3
+#define JSLOT_MAX_RETRO 3
+#define JSLOT_HIST_TOL 0.05f
+#define JSLOT_FREQ_TOL 3.0f
+#define JSLOT_SIM_FREQ_TOL 12.0f
+#define JSLOT_CONT_TOL_F 0.1f
+#define JSLOT_ALIAS_TONES 2.5f
+#define JSLOT_ALIAS_MAXFRAC 0.25f
+#define JSLOT_ALIAS_MINOVER 9
+#define JSLOT_ALIAS_MINAGREE 0.8f
+#define JSLOT_MAX_ALIAS 32
+#define JSLOT_ALIAS_SYM 59
+#define JSLOT_MAX_SUB 16
+#define JSLOT_SINE_TAB 65536
+
+typedef struct {
+    int64_t id;
+    float f1;
+    double tsync;
+    double start_tsync;
+    float start_snr;
+    int k;
+    char decoded[81];
+    int trailing;
+} jslot_msg_t;
+
+typedef struct {
+    float f1;
+    double tsync;
+} jslot_fp_t;
+
+typedef struct {
+    int64_t id;
+    float f1;
+    double start_tsync;
+    double latest_tsync;
+    float snr;
+    char decoded[81];
+    int complete;
+    int terminal;
+} jslot_update_t;
+
+typedef struct {
+    float f1;
+    double tsync;
+    int tones[JSLOT_ALIAS_SYM];
+} jslot_alias_t;
+
+typedef struct {
+    float f1;
+    double tsync;
+    int payload[WSJTX_JTTY_PAYLOAD_BITS];
+} jslot_sub_t;
+
+struct wsjtx_jttyslot {
+    int nsps;
+    int nss;
+    int nframe;
+    int nchunk;
+    int n6;
+    int nstep;
+    int nana;
+    int nfa;
+    int nfb;
+    float f0;
+    float ftol;
+    float smin;
+    float baud;
+    float prune_period;
+    float frame_period32;
+    const int16_t *pcm;
+    int npts;
+    wsjtx_jttysync_t *sync;
+    wsjtx_jttydecode_t *dec;
+    wsjtx_jttycode_t *code;
+    int nactive;
+    jslot_msg_t active[JSLOT_MAX_ACTIVE];
+    int nrecent;
+    jslot_fp_t recent[JSLOT_MAX_RECENT];
+    int nalias;
+    int next_alias;
+    jslot_alias_t alias[JSLOT_MAX_ALIAS];
+    int64_t next_id;
+    int ndecodes;
+    int npending;
+    int pending_first;
+    int upcap;
+    jslot_update_t *updates;
+    int interferer_pending;
+    float interferer_f1;
+    double interferer_tsync;
+    int interferer_payload[WSJTX_JTTY_PAYLOAD_BITS];
+    int nsubtracted;
+    jslot_sub_t subtracted[JSLOT_MAX_SUB];
+    int n_ch0_ok;
+    int ch0_ja[16];
+    int ch0_jb[16];
+    float ch0_f1[16];
+    double ch0_tsync[16];
+    int ncand;
+    wsjtx_jttycand_t cands[JSLOT_MAXCAND];
+    char cand_decoded[JSLOT_MAXCAND][81];
+    double cand_tsync[JSLOT_MAXCAND];
+    int istart;
+    float last_snrdb;
+    float fc;
+    float fwid;
+    int s0_valid;
+    int any_subtracted;
+    int ichan;
+    int ipass;
+    int channel_decoded;
+    float last_pt;
+    float last_pa;
+    wsjtx_complex_f *sine_tab;
+    wsjtx_complex_f *cref;
+    wsjtx_complex_f *camp;
+    wsjtx_complex_f *spec;
+    wsjtx_complex_f *cfilt;
+    wsjtx_complex_f *cw;
+    wsjtx_fft_cc_t *sub_fwd;
+    wsjtx_fft_cc_t *sub_bwd;
+    wsjtx_jttyslot_cb cb;
+    void *cbctx;
+};
+
+static int jslot_nint(float x)
+{
+    return x >= 0.0f ? (int)(x + 0.5f) : (int)(x - 0.5f);
+}
+
+static int jslot_nint_d(double x)
+{
+    return x >= 0.0 ? (int)(x + 0.5) : (int)(x - 0.5);
+}
+
+static double jslot_sample_time(int index)
+{
+    return (double)(index - 1) / 12000.0;
+}
+
+static int jslot_same_frame(float f1a, double ta, float f1b,
+    double tb)
+{
+    double dt = ta - tb;
+
+    if (dt < 0.0)
+        dt = -dt;
+    {
+        float df = f1a - f1b;
+
+        if (df < 0.0f)
+            df = -df;
+        return df < JSLOT_FREQ_TOL && dt < JSLOT_HIST_TOL;
+    }
+}
+
+static int jslot_same_recent(float f1a, double ta, float f1b,
+    double tb)
+{
+    double dt = ta - tb;
+
+    if (dt < 0.0)
+        dt = -dt;
+    {
+        float df = f1a - f1b;
+
+        if (df < 0.0f)
+            df = -df;
+        return df < JSLOT_SIM_FREQ_TOL && dt < JSLOT_HIST_TOL;
+    }
+}
+
+static void jslot_reset_search(wsjtx_jttyslot_t *s)
+{
+    s->nactive = 0;
+    s->nrecent = 0;
+    s->nalias = 0;
+    s->next_alias = 0;
+}
+
+static int jslot_trimmed_len(const char *text, int n)
+{
+    while (n > 0 && text[n - 1] == ' ')
+        n--;
+    return n;
+}
+
+static void jslot_display_text(const char *decoded,
+    char text[81])
+{
+    int lt;
+    int i;
+
+    for (i = 0; i < 80; i++)
+        text[i] = ' ';
+    text[80] = '\0';
+    {
+        int n = (int)strlen(decoded);
+
+        if (n > 80)
+            n = 80;
+        memcpy(text, decoded, (size_t)n);
+    }
+    lt = jslot_trimmed_len(text, 80);
+    for (i = 0; i + 5 <= lt; i++) {
+        if (memcmp(text + i, "~~~~~", 5) == 0)
+            memcpy(text + i, " ... ", 5);
+    }
+    lt = jslot_trimmed_len(text, 80);
+    for (i = 0; i < lt; i++) {
+        if (text[i] == '~')
+            text[i] = ' ';
+    }
+    if (text[0] == ' ') {
+        memmove(text, text + 1, 79);
+        text[79] = ' ';
+    }
+    text[jslot_trimmed_len(text, 80)] = '\0';
+}
+
+static int jslot_is_recent(wsjtx_jttyslot_t *s, float f1,
+    double tsync)
+{
+    int i;
+
+    for (i = 0; i < s->nrecent; i++) {
+        if (jslot_same_recent(f1, tsync, s->recent[i].f1,
+            s->recent[i].tsync))
+            return 1;
+    }
+    return 0;
+}
+
+static void jslot_remember_recent(wsjtx_jttyslot_t *s,
+    float f1, double tsync)
+{
+    int i;
+
+    if (s->nrecent >= JSLOT_MAX_RECENT) {
+        for (i = 1; i < JSLOT_MAX_RECENT; i++)
+            s->recent[i - 1] = s->recent[i];
+    } else {
+        s->nrecent++;
+    }
+    s->recent[s->nrecent - 1].f1 = f1;
+    s->recent[s->nrecent - 1].tsync = tsync;
+}
+
+static void jslot_queue_update(wsjtx_jttyslot_t *s,
+    const jslot_msg_t *msg, int complete, int terminal)
+{
+    int i;
+
+    for (i = 0; i < s->npending; i++) {
+        int at = (s->pending_first + i) % s->upcap;
+
+        if (s->updates[at].id == msg->id) {
+            s->updates[at].f1 = msg->f1;
+            s->updates[at].start_tsync = msg->start_tsync;
+            s->updates[at].latest_tsync = msg->tsync;
+            s->updates[at].snr = msg->start_snr;
+            memcpy(s->updates[at].decoded, msg->decoded, 81);
+            s->updates[at].complete = complete;
+            s->updates[at].terminal = terminal;
+            return;
+        }
+    }
+    if (s->npending >= s->upcap) {
+        int cap = s->upcap * 2;
+        jslot_update_t *grown = malloc(sizeof(*grown) *
+            (size_t)cap);
+
+        if (grown == NULL)
+            return;
+        for (i = 0; i < s->npending; i++) {
+            grown[i] =
+                s->updates[(s->pending_first + i) % s->upcap];
+        }
+        free(s->updates);
+        s->updates = grown;
+        s->upcap = cap;
+        s->pending_first = 0;
+    }
+    {
+        int at = (s->pending_first + s->npending) % s->upcap;
+
+        s->updates[at].id = msg->id;
+        s->updates[at].f1 = msg->f1;
+        s->updates[at].start_tsync = msg->start_tsync;
+        s->updates[at].latest_tsync = msg->tsync;
+        s->updates[at].snr = msg->start_snr;
+        memcpy(s->updates[at].decoded, msg->decoded, 81);
+        s->updates[at].complete = complete;
+        s->updates[at].terminal = terminal;
+        s->npending++;
+    }
+}
+
+static void jslot_remove_message(wsjtx_jttyslot_t *s,
+    int at)
+{
+    if (at < 0 || at >= s->nactive)
+        return;
+    if (at < s->nactive - 1)
+        s->active[at] = s->active[s->nactive - 1];
+    s->nactive--;
+}
+
+static int jslot_start_message(wsjtx_jttyslot_t *s, float f1,
+    double tsync, float snrdb, const char *decoded,
+    int trailing, int is_last, jslot_msg_t *out)
+{
+    jslot_msg_t msgbuf;
+    jslot_msg_t *msg = &msgbuf;
+    int n;
+
+    memset(out, 0, sizeof(*out));
+    if (!is_last && s->nactive >= JSLOT_MAX_ACTIVE)
+        return 0;
+    jslot_remember_recent(s, f1, tsync);
+    msg->id = s->next_id;
+    s->next_id++;
+    msg->f1 = f1;
+    msg->tsync = tsync;
+    msg->start_tsync = tsync;
+    msg->start_snr = snrdb;
+    n = (int)strlen(decoded);
+    if (n > 80)
+        n = 80;
+    memcpy(msg->decoded, decoded, (size_t)n);
+    memset(msg->decoded + n, ' ', (size_t)(80 - n));
+    msg->decoded[80] = '\0';
+    if (n >= 4 && memcmp(msg->decoded, "599 ", 4) == 0) {
+        int t = jslot_trimmed_len(msg->decoded, 80);
+
+        if (t > 79)
+            t = 79;
+        memmove(msg->decoded + 1, msg->decoded, (size_t)t);
+        msg->decoded[0] = '~';
+        n = t + 1;
+    }
+    msg->k = n;
+    msg->trailing = trailing;
+    jslot_queue_update(s, msg, is_last,
+        is_last ? WSJTX_JTTYSLOT_COMPLETE :
+        WSJTX_JTTYSLOT_GROWING);
+    if (!is_last) {
+        s->active[s->nactive] = *msg;
+        s->nactive++;
+    }
+    *out = *msg;
+    return 1;
+}
+
+static void jslot_msg_cat(char *decoded, const char *frag,
+    int fraglen)
+{
+    int t = jslot_trimmed_len(decoded, 80);
+    int room = 80 - t;
+    int n = fraglen < room ? fraglen : room;
+
+    memcpy(decoded + t, frag, (size_t)n);
+    memset(decoded + t + n, ' ', (size_t)(room - n));
+}
+
+static int jslot_append_message(wsjtx_jttyslot_t *s, int at,
+    float f1, double tsync, const char *decoded,
+    int trailing, int is_last, int gap, jslot_msg_t *out)
+{
+    jslot_msg_t *msg;
+    int k;
+    int n;
+
+    memset(out, 0, sizeof(*out));
+    if (at < 0 || at >= s->nactive)
+        return 0;
+    jslot_remember_recent(s, f1, tsync);
+    msg = &s->active[at];
+    k = msg->k;
+    n = (int)strlen(decoded);
+    if (gap > 1) {
+        int nstart = 0;
+        int kz;
+        int nchar;
+
+        if (n >= 1 && decoded[0] == '~')
+            nstart = 1;
+        kz = k + 5 + (n - nstart);
+        if (kz > 80)
+            kz = 80;
+        nchar = kz - k - 5;
+        if (nchar < 0)
+            nchar = 0;
+        jslot_msg_cat(msg->decoded, "~~~~~", 5);
+        jslot_msg_cat(msg->decoded, decoded + nstart, nchar);
+        msg->k = k + 5 + nchar;
+    } else {
+        int kz = k + n;
+
+        if (kz > 80)
+            kz = 80;
+        if (msg->trailing) {
+            char frag[82];
+
+            frag[0] = ' ';
+            memcpy(frag + 1, decoded, (size_t)(kz - k));
+            jslot_msg_cat(msg->decoded, frag, kz - k + 1);
+        } else {
+            jslot_msg_cat(msg->decoded, decoded, kz - k);
+        }
+        msg->k = kz;
+    }
+    msg->trailing = trailing;
+    msg->f1 = f1;
+    msg->tsync = tsync;
+    jslot_queue_update(s, msg, is_last,
+        is_last ? WSJTX_JTTYSLOT_COMPLETE :
+        WSJTX_JTTYSLOT_GROWING);
+    *out = *msg;
+    if (is_last)
+        jslot_remove_message(s, at);
+    return 1;
+}
+
+static void jslot_prune(wsjtx_jttyslot_t *s,
+    double forward_tsync)
+{
+    double oldest;
+    float limit;
+    int keep = 0;
+    int i;
+
+    oldest = forward_tsync -
+        (double)(3.0f * s->prune_period / 4.0f);
+    for (i = 0; i < s->nrecent; i++) {
+        if (s->recent[i].tsync <
+            oldest - JSLOT_HIST_TOL)
+            continue;
+        if (keep != i)
+            s->recent[keep] = s->recent[i];
+        keep++;
+    }
+    s->nrecent = keep;
+    limit = 3.0f * s->prune_period + JSLOT_CONT_TOL_F;
+    i = 0;
+    while (i < s->nactive) {
+        if (oldest - s->active[i].tsync > (double)limit) {
+            jslot_queue_update(s, &s->active[i], 0,
+                WSJTX_JTTYSLOT_EXPIRED);
+            jslot_remove_message(s, i);
+        } else {
+            i++;
+        }
+    }
+}
+
+static void jslot_remember_alias(wsjtx_jttyslot_t *s, float f1,
+    double tsync, const int tones[JSLOT_ALIAS_SYM])
+{
+    jslot_alias_t *ref;
+    int i;
+
+    for (i = 0; i < s->nalias; i++) {
+        double dt = s->alias[i].tsync - tsync;
+        float df = s->alias[i].f1 - f1;
+
+        if (dt < 0.0)
+            dt = -dt;
+        if (df < 0.0f)
+            df = -df;
+        if (dt < 0.01 && df < 3.0f)
+            return;
+    }
+    ref = &s->alias[s->next_alias];
+    if (s->nalias < JSLOT_MAX_ALIAS)
+        s->nalias++;
+    s->next_alias++;
+    if (s->next_alias >= JSLOT_MAX_ALIAS)
+        s->next_alias = 0;
+    ref->f1 = f1;
+    ref->tsync = tsync;
+    memcpy(ref->tones, tones, sizeof(ref->tones));
+}
+
+static int jslot_is_alias(wsjtx_jttyslot_t *s, float f1,
+    double tsync, const int rx[JSLOT_ALIAS_SYM])
+{
+    int r;
+
+    for (r = 0; r < s->nalias; r++) {
+        float df = f1 - s->alias[r].f1;
+        float adf = df < 0.0f ? -df : df;
+        double dt;
+        double nsym;
+        int nshift;
+        int ktone;
+        int noverlap = 0;
+        int nagree = 0;
+        int gone = 0;
+        int j;
+
+        if (adf >= JSLOT_ALIAS_TONES * s->baud)
+            continue;
+        for (j = 0; j < s->nsubtracted; j++) {
+            double sdt = s->subtracted[j].tsync -
+                s->alias[r].tsync;
+            float sdf = s->subtracted[j].f1 - s->alias[r].f1;
+
+            if (sdt < 0.0)
+                sdt = -sdt;
+            if (sdf < 0.0f)
+                sdf = -sdf;
+            if (sdt < 0.001 && sdf < 0.1f)
+                gone = 1;
+        }
+        if (gone)
+            continue;
+        dt = tsync - s->alias[r].tsync;
+        if (dt < 0.0)
+            dt = -dt;
+        if (dt >= (double)s->frame_period32)
+            continue;
+        nsym = (tsync - s->alias[r].tsync) *
+            (double)s->baud;
+        {
+            double frac = nsym - (double)jslot_nint_d(nsym);
+
+            if (frac < 0.0)
+                frac = -frac;
+            if (frac > JSLOT_ALIAS_MAXFRAC)
+                continue;
+        }
+        nshift = jslot_nint_d(nsym);
+        if (nshift == 0)
+            continue;
+        ktone = -jslot_nint(df / s->baud);
+        for (j = 0; j < JSLOT_ALIAS_SYM; j++) {
+            int m = j + nshift;
+            int expected;
+
+            if (m < 0 || m >= JSLOT_ALIAS_SYM)
+                continue;
+            expected = s->alias[r].tones[m] + ktone;
+            if (expected < 0 || expected > 3)
+                continue;
+            noverlap++;
+            if (rx[j] == expected)
+                nagree++;
+        }
+        if (noverlap < JSLOT_ALIAS_MINOVER)
+            continue;
+        if ((float)nagree >= JSLOT_ALIAS_MINAGREE *
+            (float)noverlap)
+            return 1;
+    }
+    return 0;
+}
+
+static void jslot_classify(float ef1, double etsync,
+    float cf1, double ctsync, float frame_period,
+    int *match, int *window_dupe, int *gap)
+{
+    float df1 = cf1 - ef1;
+    double dtsync = ctsync - etsync;
+    float adf = df1 < 0.0f ? -df1 : df1;
+    int nfp;
+    double fp_resid;
+
+    *match = 0;
+    *window_dupe = 0;
+    *gap = 1;
+    nfp = jslot_nint_d(dtsync / (double)frame_period);
+    fp_resid = dtsync -
+        (double)(frame_period * (float)nfp);
+    if (fp_resid < 0.0)
+        fp_resid = -fp_resid;
+    if (nfp >= 1 && nfp <= JSLOT_MAX_GAP &&
+        fp_resid < (double)JSLOT_CONT_TOL_F) {
+        float df_tol = 10.0f + 3.0f * (float)(nfp - 1);
+
+        if (adf < df_tol) {
+            *match = 1;
+            *gap = nfp;
+        }
+    }
+    if (!*match) {
+        double qstep = (double)(frame_period / 4.0f);
+        int nstep = jslot_nint_d(dtsync / qstep);
+        double resid = dtsync - qstep * nstep;
+        int anstep = nstep < 0 ? -nstep : nstep;
+
+        if (resid < 0.0)
+            resid = -resid;
+        if (anstep <= JSLOT_MAX_RETRO && adf < 10.0f &&
+            resid < (double)0.003f &&
+            !(anstep % 4 == 0 && nstep != 0)) {
+            *match = 1;
+            *window_dupe = 1;
+        }
+    }
+}
+
+static const float jslot_gfsk_coefs[6][8] = {
+    { 5.0000001060e-01f, -4.0143699492e-01f,
+        2.7879711670e-05f, 6.7525139834e-02f,
+        8.4390282254e-04f, -1.2019631203e-02f,
+        1.8832168991e-03f, 3.2416026847e-04f },
+    { 1.5714766810e-01f, -2.4196063061e-01f,
+        1.2248410863e-01f, -4.0768555284e-04f,
+        -2.0931988665e-02f, 4.9998295295e-03f,
+        1.3055976697e-03f, -5.5327145377e-04f },
+    { 2.2083633794e-02f, -5.2982998986e-02f,
+        5.3648991606e-02f, -2.7283679391e-02f,
+        4.7874692750e-03f, 2.1822789881e-03f,
+        -1.4261730032e-03f, 2.5957854055e-04f },
+    { 1.2691003031e-03f, -4.2149261689e-03f,
+        6.4025699484e-03f, -5.7789798419e-03f,
+        3.3382097089e-03f, -1.2173568110e-03f,
+        2.5020123015e-04f, -2.0330375958e-05f },
+    { 2.8487585466e-05f, -1.2180120633e-04f,
+        2.4641871082e-04f, -3.1031749180e-04f,
+        2.6601979334e-04f, -1.5570536506e-04f,
+        5.6917427841e-05f, -9.7759014033e-06f },
+    { 2.4364111365e-07f, -1.2782691538e-06f,
+        3.2216653813e-06f, -5.1118894247e-06f,
+        5.5147612333e-06f, -3.9805748439e-06f,
+        1.7311866883e-06f, -3.3974367042e-07f }
+};
+
+static void jslot_narrow_steps(int first, int n, int nsps,
+    double next_tone, double current_tone, double prev_tone,
+    double peak, double carrier, double scale, double *steps)
+{
+    double inverse_nsps = 1.0 / (double)nsps;
+    float inverse_nsps32 = 1.0f / (float)nsps;
+    double cutoff = 6.0 / 15.0;
+    double center = current_tone;
+    int i = 1;
+
+    while (i <= n) {
+        int position = first + i;
+
+        if (position > cutoff * nsps &&
+            position < (1.0 - cutoff) * nsps) {
+            int last = n;
+            int edge = (int)ceil((1.0 - cutoff) * nsps) - 1 -
+                first;
+            int j;
+
+            if (edge < i)
+                edge = i;
+            if (edge < last)
+                last = edge;
+            for (j = i; j <= last; j++)
+                steps[j - 1] =
+                    (peak * center + carrier) * scale;
+            i = last + 1;
+        } else {
+            int region;
+            int last;
+            int origin;
+            int direction;
+            double difference;
+            int j;
+
+            if (position >= (1.0 - cutoff) * nsps) {
+                double f = (nsps - position) * inverse_nsps *
+                    15.0;
+
+                region = (int)f;
+                if (region < 0)
+                    region = 0;
+                if (region > 5)
+                    region = 5;
+                last = (int)floor(nsps *
+                    (1.0 - region / 15.0)) - first;
+                origin = nsps - first;
+                direction = -1;
+                difference = next_tone - center;
+            } else {
+                double f = position * inverse_nsps * 15.0;
+
+                region = (int)f;
+                if (region < 0)
+                    region = 0;
+                if (region > 5)
+                    region = 5;
+                last = (int)ceil(nsps * (region + 1) / 15.0) -
+                    1 - first;
+                origin = first;
+                direction = 1;
+                difference = prev_tone - center;
+            }
+            if (last < i)
+                last = i;
+            if (last > n)
+                last = n;
+            for (j = i; j <= last; j++) {
+                float u = (float)(origin + direction * j) *
+                    inverse_nsps32 * 15.0f - (float)region;
+                const float *c = jslot_gfsk_coefs[region];
+                float tail = c[0] + u *
+                    (c[1] + u *
+                    (c[2] + u *
+                    (c[3] + u *
+                    (c[4] + u *
+                    (c[5] + u *
+                    (c[6] + u * c[7]))))));
+
+                if (tail < 0.0f)
+                    tail = 0.0f;
+                steps[j - 1] = (peak *
+                    (center + difference * (double)tail) +
+                    carrier) * scale;
+            }
+            i = last + 1;
+        }
+    }
+}
+
+static void jslot_integrate(double *phases, int n, double *phi,
+    int wrap, double *out)
+{
+    double twopi64 = 8.0 * atan(1.0);
+    int i;
+
+    if (wrap == 2) {
+        for (i = 0; i < n; i++) {
+            double increment = phases[i];
+
+            out[i] = *phi;
+            *phi += increment;
+            if (*phi >= twopi64)
+                *phi -= twopi64;
+        }
+        return;
+    }
+    if (wrap == 1) {
+        for (i = 0; i < n; i++) {
+            double increment = phases[i];
+            double s;
+
+            out[i] = *phi;
+            s = *phi + increment;
+            if (s >= twopi64)
+                *phi = s - twopi64;
+            else if (s <= -twopi64)
+                *phi = s + twopi64;
+            else
+                *phi = s;
+        }
+        return;
+    }
+    for (i = 0; i < n; i++) {
+        double increment = phases[i];
+
+        out[i] = *phi;
+        *phi = fmod(*phi + increment, twopi64);
+    }
+}
+
+static void jslot_render_frame(wsjtx_jttyslot_t *s,
+    const int *tones, int nsym, int nss, double carrier,
+    wsjtx_complex_f *cwave, int nframe)
+{
+    double twopi64 = 8.0 * atan(1.0);
+    float twopi32 = 8.0f * atanf(1.0f);
+    float pulse_bound = twopi32 * 1.0f / (float)nss;
+    double peak = twopi64 * 1.0 / (double)nss;
+    double phases[256];
+    double iphases[256];
+    int maxabs = 0;
+    int minval = 0;
+    int first = 0;
+    double phi = 0.0;
+    int i;
+
+    if (pulse_bound < 0.0f)
+        pulse_bound = -pulse_bound;
+    for (i = 0; i < nsym; i++) {
+        int a = tones[i] < 0 ? -tones[i] : tones[i];
+
+        if (a > maxabs)
+            maxabs = a;
+        if (i == 0 || tones[i] < minval)
+            minval = tones[i];
+    }
+    while (first < nframe) {
+        int raw = nss + first;
+        int q = raw / nss;
+        int r = raw - q * nss;
+        int n = nframe - first;
+        int t0 = 0;
+        int t1;
+        int t2 = 0;
+        double bound;
+        int wrap;
+        int k;
+
+        if (n > 256)
+            n = 256;
+        if (r == 0) {
+            if (n > nss)
+                n = nss;
+        } else if (n > nss - r) {
+            n = nss - r;
+        }
+        if (q >= 2 && q <= nsym + 1)
+            t0 = tones[q - 2];
+        if (q >= 1 && q <= nsym)
+            t1 = tones[q - 1];
+        else
+            t1 = 0;
+        if (q >= 0 && q < nsym)
+            t2 = tones[q];
+        if (q == 0)
+            t1 = tones[0];
+        if (q == 1)
+            t0 = tones[0];
+        if (q == nsym)
+            t2 = tones[nsym - 1];
+        if (q == nsym + 1)
+            t1 = tones[nsym - 1];
+        if (q == nsym + 2)
+            t0 = tones[nsym - 1];
+        bound = (carrier < 0.0 ? -carrier : carrier) + 3.0 *
+            (double)pulse_bound * (double)maxabs;
+        if (bound <= 0.5 * twopi64)
+            wrap = 1;
+        else
+            wrap = 0;
+        if (wrap == 1 && carrier >= 0.0 && minval >= 0)
+            wrap = 2;
+        if (n > 0) {
+            jslot_narrow_steps(r, n, nss, (double)t2,
+                (double)t1, (double)t0, peak, 0.0, 1.0,
+                phases);
+            if (wrap == 2) {
+                for (k = 0; k < n; k++) {
+                    int index = (int)(phi *
+                        (65536.0 / twopi64)) & 65535;
+
+                    cwave[first + k] = s->sine_tab[index];
+                    phi += phases[k] + carrier;
+                    if (phi >= twopi64)
+                        phi -= twopi64;
+                }
+            } else {
+                for (k = 0; k < n; k++)
+                    phases[k] += carrier;
+                jslot_integrate(phases, n, &phi, wrap,
+                    iphases);
+                for (k = 0; k < n; k++) {
+                    int index = (int)(iphases[k] *
+                        (65536.0 / twopi64)) & 65535;
+
+                    cwave[first + k] = s->sine_tab[index];
+                }
+            }
+            first += n;
+        } else {
+            break;
+        }
+    }
+}
+
+static void jslot_ramp(wsjtx_complex_f *cwave, int start,
+    int length, float denom, float direction)
+{
+    float twopi32 = 8.0f * atanf(1.0f);
+    int k;
+
+    for (k = start; k < start + length; k++) {
+        int i = k - start;
+        float g = 1.0f + direction *
+            cosf(twopi32 * (float)i / denom);
+
+        cwave[k].re = cwave[k].re * g / 2.0f;
+        cwave[k].im = cwave[k].im * g / 2.0f;
+    }
+}
+
+static void jslot_subtract(wsjtx_jttyslot_t *s,
+    wsjtx_complex_f *c0, const int *tones, float f1,
+    int i0)
+{
+    int nss = s->nss;
+    int nframe = JSLOT_NFRAME_SYM * nss;
+    int nfft = s->nana;
+    int nfilt = 2 * nss;
+    float pi = 4.0f * atanf(1.0f);
+    float sumw = 0.0f;
+    double carrier = 8.0 * atan(1.0) * (double)f1 / 6000.0;
+    int nramp;
+    int i;
+    int j;
+
+    jslot_render_frame(s, tones, JSLOT_NFRAME_SYM, nss,
+        carrier, s->cref, nframe);
+    nramp = jslot_nint((float)nss / 8.0f);
+    if (nramp > 0) {
+        jslot_ramp(s->cref, 0, nramp, (float)(2 * nramp),
+            -1.0f);
+        jslot_ramp(s->cref, JSLOT_NFRAME_SYM * nss - nramp,
+            nramp, (float)(2 * nramp), 1.0f);
+    }
+    for (i = 0; i < nfft; i++) {
+        s->camp[i].re = 0.0f;
+        s->camp[i].im = 0.0f;
+    }
+    for (i = 0; i < nframe; i++) {
+        j = i0 + i;
+        if (j < 0 || j >= s->n6)
+            continue;
+        s->camp[i].re = c0[j].re * s->cref[i].re +
+            c0[j].im * s->cref[i].im;
+        s->camp[i].im = c0[j].im * s->cref[i].re -
+            c0[j].re * s->cref[i].im;
+    }
+    for (i = 0; i <= nfilt; i++) {
+        float w;
+        int jj = i - nfilt / 2;
+
+        w = cosf(pi * (float)jj / (float)nfilt);
+        w *= w;
+        sumw += w;
+        s->cw[i].re = w;
+        s->cw[i].im = 0.0f;
+    }
+    for (i = 0; i <= nfilt; i++) {
+        s->cw[i].re /= sumw;
+        s->cw[i].im /= sumw;
+    }
+    for (i = nfilt + 1; i < nfft; i++) {
+        s->cw[i].re = 0.0f;
+        s->cw[i].im = 0.0f;
+    }
+    {
+        int rot = nfilt / 2 + 1;
+
+        for (i = 0; i < nfft; i++) {
+            int src = (i + rot) % nfft;
+
+            s->spec[i] = s->cw[src];
+        }
+        for (i = 0; i < nfft; i++)
+            s->cw[i] = s->spec[i];
+    }
+    wsjtx_fft_cc_forward(s->sub_fwd, s->cw, s->spec);
+    {
+        float fac = 1.0f / (float)nfft;
+
+        for (i = 0; i < nfft; i++) {
+            s->cw[i].re = s->spec[i].re * fac;
+            s->cw[i].im = s->spec[i].im * fac;
+        }
+    }
+    wsjtx_fft_cc_forward(s->sub_fwd, s->camp, s->spec);
+    for (i = 0; i < nfft; i++) {
+        float re = s->spec[i].re * s->cw[i].re -
+            s->spec[i].im * s->cw[i].im;
+        float im = s->spec[i].re * s->cw[i].im +
+            s->spec[i].im * s->cw[i].re;
+
+        s->spec[i].re = re;
+        s->spec[i].im = im;
+    }
+    wsjtx_fft_cc_backward(s->sub_bwd, s->spec, s->cfilt);
+    for (i = 0; i < nframe; i++) {
+        j = i0 + i;
+        if (j < 0 || j >= s->n6)
+            continue;
+        c0[j].re -= s->cfilt[i].re * s->cref[i].re -
+            s->cfilt[i].im * s->cref[i].im;
+        c0[j].im -= s->cfilt[i].re * s->cref[i].im +
+            s->cfilt[i].im * s->cref[i].re;
+    }
+}
+
+wsjtx_jttyslot_t *wsjtx_jttyslot_alloc(void)
+{
+    wsjtx_jttyslot_t *s = calloc(1, sizeof(*s));
+    int i;
+
+    if (s == NULL)
+        return NULL;
+    s->sine_tab = malloc(sizeof(*s->sine_tab) *
+        (size_t)JSLOT_SINE_TAB);
+    if (s->sine_tab == NULL) {
+        wsjtx_jttyslot_free(s);
+        return NULL;
+    }
+    for (i = 0; i < JSLOT_SINE_TAB; i++) {
+        float a = 8.0f * atanf(1.0f) * (float)i / 65536.0f;
+
+        s->sine_tab[i].re = cosf(a);
+        s->sine_tab[i].im = sinf(a);
+    }
+    return s;
+}
+
+static void jslot_free_call(wsjtx_jttyslot_t *s)
+{
+    wsjtx_jttysync_free(s->sync);
+    wsjtx_jttydecode_free(s->dec);
+    wsjtx_jttycode_free(s->code);
+    wsjtx_fft_cc_free(s->sub_fwd);
+    wsjtx_fft_cc_free(s->sub_bwd);
+    free(s->cref);
+    free(s->camp);
+    free(s->spec);
+    free(s->cfilt);
+    free(s->cw);
+    free(s->updates);
+    s->sync = NULL;
+    s->dec = NULL;
+    s->code = NULL;
+    s->sub_fwd = NULL;
+    s->sub_bwd = NULL;
+    s->cref = NULL;
+    s->camp = NULL;
+    s->spec = NULL;
+    s->cfilt = NULL;
+    s->cw = NULL;
+    s->updates = NULL;
+}
+
+void wsjtx_jttyslot_free(wsjtx_jttyslot_t *s)
+{
+    if (s == NULL)
+        return;
+    jslot_free_call(s);
+    free(s->sine_tab);
+    free(s);
+}
+
+static int jslot_merge(wsjtx_jttyslot_t *s, int idx,
+    float f1, float xdt, int nsync, float pt, float pa,
+    float gate_snrdb, const int *irxsync, int ic_label)
+{
+    wsjtx_jttyframe_t frame;
+    double tsync;
+    int ok;
+    int i;
+
+    ok = wsjtx_jttydecode_decode(s->dec, s->code,
+        wsjtx_jttysync_base(s->sync), f1, xdt, nsync, pt,
+        pa, gate_snrdb, &frame);
+    if (!ok)
+        return 0;
+    s->ndecodes++;
+    tsync = jslot_sample_time(s->istart) + (double)xdt;
+    s->cand_tsync[idx] = tsync;
+    snprintf(s->cand_decoded[idx], sizeof(s->cand_decoded[idx]),
+        "%s", frame.decoded);
+    if (ic_label >= 0) {
+        int rx_frame[JSLOT_ALIAS_SYM];
+
+        for (i = 0; i < JSLOT_NSYNC_SYM; i++)
+            rx_frame[i] = irxsync[i];
+        for (i = 0; i < WSJTX_JTTY_INFO_BITS; i++)
+            rx_frame[JSLOT_NSYNC_SYM + i] = frame.rx[i];
+        if (jslot_is_alias(s, f1, tsync, rx_frame))
+            return 0;
+    }
+    for (i = 0; i < idx; i++) {
+        double dt = s->cand_tsync[i] - tsync;
+
+        if (dt < 0.0)
+            dt = -dt;
+        if (strcmp(s->cand_decoded[i], frame.decoded) == 0 &&
+            dt < (double)0.032f)
+            return 1;
+    }
+    if (s->ichan != 0) {
+        for (i = 0; i < s->n_ch0_ok; i++) {
+            if (jslot_same_frame(f1, tsync, s->ch0_f1[i],
+                s->ch0_tsync[i]))
+                return 1;
+        }
+    }
+    {
+        int full[JSLOT_NFRAME_SYM];
+        int i0 = jslot_nint(xdt * JSLOT_FSAMPLE);
+
+        wsjtx_jttyfec_frame(frame.payload, full);
+        jslot_subtract(s, wsjtx_jttysync_base(s->sync), full,
+            f1, i0);
+        s->any_subtracted = 1;
+        jslot_remember_alias(s, f1, tsync, full);
+        s->s0_valid = 0;
+        if (s->nsubtracted < JSLOT_MAX_SUB) {
+            jslot_sub_t *sub = &s->subtracted[s->nsubtracted];
+
+            s->nsubtracted++;
+            sub->f1 = f1;
+            sub->tsync = tsync;
+            memcpy(sub->payload, frame.payload,
+                sizeof(sub->payload));
+        }
+    }
+    {
+        int is_pure_dupe = jslot_is_recent(s, f1, tsync);
+        int match = 0;
+        int best_cont = 0;
+        int best_gap = 1;
+        float best_df = 1.0e30f;
+        int have_win = 0;
+        jslot_msg_t accepted;
+        int accepted_ok;
+
+        if (!is_pure_dupe && s->nactive > 0) {
+            for (i = 0; i < s->nactive; i++) {
+                int m;
+                int win;
+                int gap;
+
+                jslot_classify(s->active[i].f1,
+                    s->active[i].tsync, f1, tsync,
+                    s->frame_period32, &m, &win, &gap);
+                if (!m)
+                    continue;
+                if (win) {
+                    have_win = 1;
+                    continue;
+                }
+                {
+                    float df = f1 - s->active[i].f1;
+
+                    if (df < 0.0f)
+                        df = -df;
+                    if (df < best_df) {
+                        best_df = df;
+                        best_cont = i + 1;
+                        best_gap = gap;
+                    }
+                }
+            }
+            if (have_win) {
+                match = 1;
+                is_pure_dupe = 1;
+            } else if (best_cont > 0) {
+                match = 1;
+            }
+        }
+        if (!is_pure_dupe && match) {
+            accepted_ok = jslot_append_message(s, best_cont - 1,
+                f1, tsync, frame.decoded, frame.trailing_sep,
+                frame.is_last_frame, best_gap, &accepted);
+            if (!accepted_ok)
+                return 1;
+        } else if (!is_pure_dupe) {
+            accepted_ok = jslot_start_message(s, f1, tsync,
+                frame.snrdb, frame.decoded,
+                frame.trailing_sep, frame.is_last_frame,
+                &accepted);
+            if (!accepted_ok)
+                return 1;
+        }
+    }
+    return 1;
+}
+
+static void jslot_pick(void *ctx,
+    const wsjtx_jttycand_t *cand)
+{
+    wsjtx_jttyslot_t *s = ctx;
+    int idx = s->ncand;
+    int decoded_ok = 0;
+
+    s->cand_tsync[idx] = jslot_sample_time(s->istart) +
+        (double)cand->xdt;
+    s->cand_decoded[idx][0] = '\0';
+    if (s->ichan == 0) {
+        if (cand->nsync > 6 && cand->snrdb >= s->smin)
+            decoded_ok = jslot_merge(s, idx, cand->f1,
+                cand->xdt, cand->nsync, cand->pt, cand->pa,
+                cand->snrdb, cand->irxsync, cand->ic);
+    } else {
+        if (cand->nsync > 8 && cand->snrdb >= 5.0f)
+            decoded_ok = jslot_merge(s, idx, cand->f1,
+                cand->xdt, cand->nsync, cand->pt, cand->pa,
+                cand->snrdb, cand->irxsync, cand->ic);
+    }
+    if (decoded_ok) {
+        if (s->ichan == 0) {
+            wsjtx_jttysync_record_ch0(s->sync, cand->f1);
+            if (s->n_ch0_ok < 16) {
+                s->ch0_f1[s->n_ch0_ok] = cand->f1;
+                s->ch0_tsync[s->n_ch0_ok] = s->cand_tsync[idx];
+                s->n_ch0_ok++;
+            }
+        }
+        s->channel_decoded = 1;
+    }
+    s->last_pt = cand->pt;
+    s->last_pa = cand->pa;
+    s->last_snrdb = cand->snrdb;
+    s->ncand++;
+}
+
+static void jslot_retry(wsjtx_jttyslot_t *s)
+{
+    int ir;
+
+    if (s->channel_decoded)
+        return;
+    for (ir = 0; ir < s->nactive; ir++) {
+        float f1 = s->active[ir].f1;
+        double back;
+        float xdt_retry;
+
+        if (f1 < s->fc - s->fwid || f1 > s->fc + s->fwid)
+            continue;
+        back = jslot_sample_time(s->istart) -
+            s->active[ir].tsync - (double)s->frame_period32;
+        if (back < 0.0)
+            back = -back;
+        if (back > (double)JSLOT_CONT_TOL_F)
+            continue;
+        xdt_retry = (float)(s->active[ir].tsync +
+            (double)s->frame_period32 -
+            jslot_sample_time(s->istart));
+        if (xdt_retry < 0.0f)
+            continue;
+        if (s->ncand >= JSLOT_MAXCAND)
+            break;
+        {
+            int idx = s->ncand;
+            int decoded_ok;
+
+            s->cand_tsync[idx] = jslot_sample_time(s->istart) +
+                (double)xdt_retry;
+            s->cand_decoded[idx][0] = '\0';
+            decoded_ok = jslot_merge(s, idx, f1, xdt_retry,
+                -1, s->last_pt, s->last_pa, s->last_snrdb,
+                NULL, -1);
+            if (decoded_ok) {
+                if (s->ichan == 0) {
+                    wsjtx_jttysync_record_ch0(s->sync, f1);
+                    if (s->n_ch0_ok < 16) {
+                        s->ch0_f1[s->n_ch0_ok] = f1;
+                        s->ch0_tsync[s->n_ch0_ok] =
+                            s->cand_tsync[idx];
+                        s->n_ch0_ok++;
+                    }
+                }
+                s->channel_decoded = 1;
+            }
+            s->ncand++;
+        }
+        break;
+    }
+}
+
+static void jslot_process_channel(wsjtx_jttyslot_t *s,
+    int ichan)
+{
+    int room = JSLOT_MAXCAND - s->ncand;
+
+    s->ichan = ichan;
+    s->channel_decoded = 0;
+    wsjtx_jttysync_window(s->sync, ichan, &s->fc, &s->fwid);
+    if (room > 0)
+        wsjtx_jttysync_channel_cb(s->sync, ichan, 2, s->smin,
+            s->cands + s->ncand, room, jslot_pick, s);
+    jslot_retry(s);
+}
+
+static int jslot_nchan(int span)
+{
+    int nchan = jslot_nint((float)span / 300.0f);
+
+    if (nchan > 16)
+        nchan = 16;
+    if (nchan < 2)
+        nchan = 2;
+    return nchan;
+}
+
+static void jslot_mdecode(wsjtx_jttyslot_t *s, int istart,
+    int istart0)
+{
+    long quiet = 0;
+    int i;
+    int ipass;
+    int ichan;
+
+    s->nsubtracted = 0;
+    if (istart == istart0 && !s->interferer_pending) {
+        s->ndecodes = 0;
+        jslot_reset_search(s);
+    }
+    for (i = 0; i < s->nchunk; i++)
+        quiet += s->pcm[istart - 1 + i] >= 0 ?
+            s->pcm[istart - 1 + i] : -s->pcm[istart - 1 + i];
+    if (quiet == 0) {
+        s->interferer_pending = 0;
+        return;
+    }
+    wsjtx_jttysync_load(s->sync, s->pcm + istart - 1, s->nfa,
+        s->nfb, s->f0, s->ftol);
+    s->istart = istart;
+    s->s0_valid = 1;
+    if (s->interferer_pending) {
+        int full[JSLOT_NFRAME_SYM];
+        float xdt = (float)(s->interferer_tsync -
+            jslot_sample_time(istart));
+        int i0 = jslot_nint(xdt * JSLOT_FSAMPLE);
+
+        wsjtx_jttyfec_frame(s->interferer_payload, full);
+        jslot_subtract(s, wsjtx_jttysync_base(s->sync), full,
+            s->interferer_f1, i0);
+        s->s0_valid = 0;
+    }
+    s->interferer_pending = 0;
+    s->ncand = 0;
+    s->any_subtracted = 0;
+    s->n_ch0_ok = 0;
+    for (ipass = 1; ipass <= 2; ipass++) {
+        if (ipass == 2 && !s->any_subtracted)
+            break;
+        if (!s->s0_valid) {
+            wsjtx_jttysync_refresh(s->sync);
+            s->s0_valid = 1;
+        }
+        jslot_process_channel(s, 0);
+    }
+    s->any_subtracted = 0;
+    {
+        int nchan = jslot_nchan(s->nfb - s->nfa);
+
+        for (ipass = 1; ipass <= 2; ipass++) {
+            if (ipass == 2 && !s->any_subtracted)
+                break;
+            if (!s->s0_valid) {
+                wsjtx_jttysync_refresh(s->sync);
+                s->s0_valid = 1;
+            }
+            for (ichan = 1; ichan <= nchan; ichan++)
+                jslot_process_channel(s, ichan);
+            s->s0_valid = 0;
+        }
+    }
+}
+
+static void jslot_step(wsjtx_jttyslot_t *s, int istart,
+    int istart0)
+{
+    int n_local;
+    float f1_local[JSLOT_MAX_SUB];
+    double tsync_local[JSLOT_MAX_SUB];
+    int payload_local[JSLOT_MAX_SUB]
+        [WSJTX_JTTY_PAYLOAD_BITS];
+    int i;
+    int k;
+
+    jslot_prune(s, jslot_sample_time(istart));
+    s->interferer_pending = 0;
+    jslot_mdecode(s, istart, istart0);
+    n_local = s->nsubtracted;
+    for (i = 0; i < n_local; i++) {
+        f1_local[i] = s->subtracted[i].f1;
+        tsync_local[i] = s->subtracted[i].tsync;
+        memcpy(payload_local[i], s->subtracted[i].payload,
+            sizeof(payload_local[i]));
+    }
+    for (i = 0; i < n_local; i++) {
+        for (k = 1; k <= JSLOT_MAX_RETRO; k++) {
+            int istart_prev = istart - k * s->nstep;
+
+            if (istart_prev < 1)
+                continue;
+            s->interferer_pending = 1;
+            s->interferer_f1 = f1_local[i];
+            s->interferer_tsync = tsync_local[i];
+            memcpy(s->interferer_payload, payload_local[i],
+                sizeof(s->interferer_payload));
+            jslot_mdecode(s, istart_prev, istart0);
+        }
+    }
+}
+
+static void jslot_drain(wsjtx_jttyslot_t *s)
+{
+    int count = s->npending;
+
+    if (count > JSLOT_MAX_ACTIVE)
+        count = JSLOT_MAX_ACTIVE;
+    while (count > 0) {
+        jslot_update_t *u = &s->updates[s->pending_first];
+        char text[81];
+
+        jslot_display_text(u->decoded, text);
+        if (s->cb != NULL)
+            s->cb(s->cbctx, u->id, u->f1,
+                (float)u->start_tsync, jslot_nint(u->snr),
+                u->complete, u->terminal, text);
+        s->pending_first++;
+        if (s->pending_first >= s->upcap)
+            s->pending_first = 0;
+        s->npending--;
+        count--;
+    }
+    if (s->npending == 0)
+        s->pending_first = 0;
+}
+
+int wsjtx_jttyslot_decode(wsjtx_jttyslot_t *s,
+    const int16_t *pcm, int npts,
+    const wsjtx_jttyslot_opts_t *opts,
+    wsjtx_jttyslot_cb cb, void *ctx)
+{
+    int nframe;
+    int nchunk;
+    int istart;
+    int i;
+
+    if (s == NULL || pcm == NULL || opts == NULL)
+        return -1;
+    if (opts->nsps != 240 && opts->nsps != 320 &&
+        opts->nsps != 384 && opts->nsps != 480)
+        return -1;
+    jslot_free_call(s);
+    nframe = JSLOT_NFRAME_SYM * opts->nsps;
+    nchunk = nframe + nframe / 4;
+    if (npts < nchunk)
+        return -1;
+    s->nsps = opts->nsps;
+    s->nss = opts->nsps / 2;
+    s->nframe = nframe;
+    s->nchunk = nchunk;
+    s->n6 = nchunk / 2;
+    s->nstep = nframe / 4;
+    s->nfa = opts->nfa;
+    s->nfb = opts->nfb;
+    s->f0 = opts->f0;
+    s->ftol = opts->ftol;
+    s->smin = opts->smin;
+    s->baud = JSLOT_FSAMPLE / (float)s->nss;
+    s->prune_period = (float)nframe / 12000.0f;
+    s->frame_period32 = (float)(nframe / 2) / 6000.0f;
+    s->nana = 1;
+    {
+        int exp = jslot_nint(logf((float)nchunk) / logf(2.0f) +
+            0.5f);
+
+        for (i = 0; i < exp; i++)
+            s->nana *= 2;
+    }
+    if (s->nana < 2)
+        s->nana = 2;
+    s->pcm = pcm;
+    s->npts = npts;
+    s->cb = cb;
+    s->cbctx = ctx;
+    s->sync = wsjtx_jttysync_alloc(s->nsps, nchunk);
+    s->dec = wsjtx_jttydecode_alloc(s->nss, nchunk / 2);
+    s->code = wsjtx_jttycode_alloc();
+    s->cref = malloc(sizeof(*s->cref) *
+        (size_t)(JSLOT_NFRAME_SYM * s->nss));
+    s->camp = malloc(sizeof(*s->camp) * (size_t)s->nana);
+    s->spec = malloc(sizeof(*s->spec) * (size_t)s->nana);
+    s->cfilt = malloc(sizeof(*s->cfilt) * (size_t)s->nana);
+    s->cw = malloc(sizeof(*s->cw) * (size_t)s->nana);
+    s->sub_fwd = wsjtx_fft_cc_alloc(s->nana);
+    s->sub_bwd = wsjtx_fft_cc_alloc(s->nana);
+    s->upcap = JSLOT_MAX_ACTIVE;
+    s->updates = malloc(sizeof(*s->updates) *
+        (size_t)s->upcap);
+    if (s->sync == NULL || s->dec == NULL || s->code == NULL ||
+        s->cref == NULL || s->camp == NULL || s->spec == NULL ||
+        s->cfilt == NULL || s->cw == NULL ||
+        s->sub_fwd == NULL || s->sub_bwd == NULL ||
+        s->updates == NULL) {
+        jslot_free_call(s);
+        return -1;
+    }
+    s->nactive = 0;
+    s->nrecent = 0;
+    s->nalias = 0;
+    s->next_alias = 0;
+    s->next_id = 1;
+    s->ndecodes = 0;
+    s->npending = 0;
+    s->pending_first = 0;
+    s->interferer_pending = 0;
+    s->nsubtracted = 0;
+    s->n_ch0_ok = 0;
+    istart = 1;
+    while (istart + nchunk - 1 <= npts) {
+        jslot_step(s, istart, 1);
+        jslot_drain(s);
+        istart += s->nstep;
+    }
+    return 0;
+}
