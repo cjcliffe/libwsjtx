@@ -779,8 +779,132 @@ int main(void)
             }
             check("gen65 shorthand", ok &&
                 memcmp(msgsent, "RRR", 3) == 0);
+            wsjtx_jt65code_gen(code65, "@-500", 0,
+                msgsent, itone, &itype);
+            check("gen65 atneg", itone[0] == -500);
+            wsjtx_jt65code_gen(code65, "@12X", 0,
+                msgsent, itone, &itype);
+            check("gen65 atjunk", itone[0] == 1000);
+            wsjtx_jt65code_gen(code65, "@ 99", 0,
+                msgsent, itone, &itype);
+            check("gen65 atblank", itone[0] == 99);
+            wsjtx_jt65code_gen(code65, "  K1ABC W9XYZ",
+                0, msgsent, itone, &itype);
+            check("gen65 blanks", itype == 6 &&
+                memcmp(msgsent, "1ABC W9XYZ",
+                10) == 0);
+            {
+                static int plain[126], flip[126];
+                int itype2 = -1;
+
+                wsjtx_jt65code_gen(code65,
+                    "KA1ABC WB9XYZ EN34", 0, msgsent,
+                    plain, &itype);
+                wsjtx_jt65code_gen(code65,
+                    "KA1ABC WB9XYZ OOO", 0, msgsent,
+                    flip, &itype2);
+                ok = itype == 1 && itype2 == 1;
+                for (i = 0; i < 126 && ok; i++) {
+                    if ((flip[i] == 0) ==
+                        (plain[i] == 0))
+                        ok = 0;
+                }
+                check("gen65 ooo", ok);
+            }
             wsjtx_jt65code_free(code65);
         }
+    }
+    {
+        static wsjtx_complex_f cout[8];
+        static const int tones8[2] = { 0, 1 };
+
+        wsjtx_mod_fsk(NULL, 2, 4, 12000.0, 100.0,
+            1500.0, cout, NULL);
+        wsjtx_mod_fsk(tones8, 0, 4, 12000.0, 100.0,
+            1500.0, cout, NULL);
+        wsjtx_mod_fsk(tones8, 2, 0, 12000.0, 100.0,
+            1500.0, cout, NULL);
+        wsjtx_mod_fsk(tones8, 2, 4, 12000.0, 100.0,
+            1500.0, NULL, NULL);
+        wsjtx_mod_fsk_tx(NULL, 2, 4, 12000.0, 100.0,
+            1500.0, cout);
+        wsjtx_mod_fsk_tx(tones8, 0, 4, 12000.0,
+            100.0, 1500.0, cout);
+        wsjtx_mod_fsk_tx(tones8, 2, 0, 12000.0,
+            100.0, 1500.0, cout);
+        wsjtx_mod_fsk_q(NULL, 2, 4, 12000.0, 100.0,
+            1500.0, cout);
+        wsjtx_mod_fsk_q(tones8, 0, 4, 12000.0,
+            100.0, 1500.0, cout);
+        wsjtx_mod_fsk_q(tones8, 2, 0, 12000.0,
+            100.0, 1500.0, cout);
+        check("trip guards",
+            wsjtx_mod_fsk_frac(NULL, 2, 4458.0,
+            12000.0, 100.0, 1500.0, cout) == 0 &&
+            wsjtx_mod_fsk_frac(tones8, 0, 4458.0,
+            12000.0, 100.0, 1500.0, cout) == 0 &&
+            wsjtx_mod_fsk_frac(tones8, 2, 0.0,
+            12000.0, 100.0, 1500.0, cout) == 0);
+        wsjtx_mod_ft8wave(NULL, tones8, 2, 4,
+            12000.0f, 1500.0f, NULL, (float *)cout,
+            8);
+        wsjtx_mod_ft8wave(m, NULL, 2, 4, 12000.0f,
+            1500.0f, NULL, (float *)cout, 8);
+        wsjtx_mod_ft8wave(m, tones8, 0, 4, 12000.0f,
+            1500.0f, NULL, (float *)cout, 8);
+        wsjtx_mod_ft8wave(m, tones8, 2, 0, 12000.0f,
+            1500.0f, NULL, (float *)cout, 8);
+        wsjtx_mod_ft8wave(m, tones8, 2, 4, 12000.0f,
+            1500.0f, NULL, NULL, 8);
+        wsjtx_mod_ft8wave(m, tones8, 2, 4, 12000.0f,
+            1500.0f, NULL, (float *)cout, 0);
+        wsjtx_mod_ft4wave(m, NULL, 2, 4, 12000.0f,
+            1500.0f, NULL, (float *)cout);
+        wsjtx_mod_ft4wave(m, tones8, 2, 4, 12000.0f,
+            1500.0f, NULL, NULL);
+        wsjtx_mod_ft4wave(m, tones8, 0, 4, 12000.0f,
+            1500.0f, NULL, (float *)cout);
+        wsjtx_mod_ft4wave(m, tones8, 2, 0, 12000.0f,
+            1500.0f, NULL, (float *)cout);
+        wsjtx_mod_fst4wave(NULL, tones8, 2, 4,
+            12000.0f, 1, 1500.0f, 1, NULL,
+            (float *)cout);
+        wsjtx_mod_fst4wave(m, NULL, 2, 4, 12000.0f,
+            1, 1500.0f, 1, NULL, (float *)cout);
+        wsjtx_mod_fst4wave(m, tones8, 2, 4, 12000.0f,
+            1, 1500.0f, 1, NULL, NULL);
+        wsjtx_mod_fst4wave(m, tones8, 0, 4, 12000.0f,
+            1, 1500.0f, 1, NULL, (float *)cout);
+        wsjtx_mod_fst4wave(m, tones8, 2, 0, 12000.0f,
+            1, 1500.0f, 1, NULL, (float *)cout);
+    }
+    {
+        static float full[79 * 1920];
+        static float part[79 * 1920];
+        static int itone79[79];
+        char c77[77];
+        int codeword[174];
+        int i3, n3;
+
+        wsjtx_jt77code_pack77(jc, "CQ K1ABC FN42",
+            &i3, &n3, c77);
+        wsjtx_ft8code_encode(c8, c77, itone79,
+            codeword);
+        wsjtx_mod_ft8wave(m, itone79, 79, 1920,
+            12000.0f, 1500.0f, NULL, full,
+            79 * 1920);
+        wsjtx_mod_ft8wave(m, itone79, 79, 1920,
+            12000.0f, 1500.0f, NULL, part,
+            79 * 1920 + 100);
+        check("trip ft8 clamp",
+            memcmp(full, part, sizeof(full)) == 0);
+        wsjtx_mod_ft8wave(m, itone79, 79, 1920,
+            12000.0f, 1500.0f, NULL, part,
+            79 * 1920 / 2);
+        check("trip ft8 short",
+            memcmp(full + 240, part + 240,
+            sizeof(full) / 2 -
+            240 * sizeof(float)) == 0);
     }
     {
         wsjtx_jt65code_t *code65 =
