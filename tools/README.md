@@ -44,3 +44,12 @@ Developer utilities, built with the tests:
   (numeric hash print). Prints sync, integer SNR,
   time offset, frequency, message, AP type, quality,
   and period per row.
+- `wsprdecode <file.wav>` — decodes WSPR from a WAV
+  file, resampling to 12 kHz as needed; longer input
+  decodes the first two minutes. Accepts `-B` (two
+  passes), `-C maxcycles`, `-d` (dense candidates),
+  `-e dialerr`, `-f dialfreq`, `-J` (stack decode),
+  `-m` (15-minute mode), `-o ndepth`, `-q` (quick),
+  `-s` (single pass), `-v` (verbose), `-w` (wide),
+  and `-z bias`. Prints time, SNR, time offset,
+  frequency, drift, and message per row.
