@@ -98,6 +98,7 @@ add_library(wsjtx STATIC
     src/jt4sync.c
     src/jt4demod.c
     src/jt4decode.c
+    src/jt4slot.c
 )
 target_include_directories(wsjtx PUBLIC
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>

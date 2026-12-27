@@ -53,3 +53,14 @@ Developer utilities, built with the tests:
   `-s` (single pass), `-v` (verbose), `-w` (wide),
   and `-z bias`. Prints time, SNR, time offset,
   frequency, drift, and message per row.
+- `jt4decode <file.wav>` — decodes one JT4 frame from a
+  WAV file, resampling to 12 kHz as needed; longer
+  input decodes the first minute. Accepts `-q fqso`,
+  `-t ntol`, `-d depth` (bits: 16 average, 32 deep),
+  `-b submode` (0-6 for A-G), `-s minsync`, `-w minw`,
+  `-u nutc`, `-c` (clear averages), `-m mycall`,
+  `-h hiscall`, `-g hisgrid`, and `-C call3file`
+  (deep-search candidates). Prints integer SNR, time
+  offset, frequency, sync flags, message, quality,
+  width, and average flags per row, plus the average
+  slots when averaging runs.
