@@ -89,6 +89,7 @@ add_library(wsjtx STATIC
     src/fst4ap.c
     src/fst4slot.c
     src/fst4wdecode.c
+    src/wsprcode.c
 )
 target_include_directories(wsjtx PUBLIC
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>

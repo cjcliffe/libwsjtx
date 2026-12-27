@@ -25,9 +25,9 @@ scaling and follows as variants.
    and unpack over the three message types, the grid
    and power codecs, the callsign hash, the bit
    interleaver, the convolutional encode, the channel
-   symbol assembly with sync vector, and the metric
-   tables are absorbed; the packing tokenizer is
-   reimplemented without static state. Verification
+   symbol assembly with sync vector are absorbed;
+   the packing tokenizer is reimplemented without
+   static state. Verification
    pins packs, codewords, symbols, and unpacked
    messages against simulator output over standard,
    prefix, suffix, hash, and grid-only messages.
@@ -52,11 +52,11 @@ scaling and follows as variants.
    variants.
 
 4. Sequential decode. Done in `wsprdecode`. The metric
-   setup, the Fano and stack decoders, and the message
-   recovery with sanity checks and hash-table update
-   are absorbed; the hash table seeds from a
-   caller-provided list and reads back through an
-   accessor. Verification decodes fixture symbol
+   tables and setup, the Fano and stack decoders, and
+   the message recovery with sanity checks and
+   hash-table update are absorbed; the hash table
+   seeds from a caller-provided list and reads back
+   through an accessor. Verification decodes fixture symbol
    vectors across decoders and message types and
    diff-tests the absorbed decoders against the
    originals.
