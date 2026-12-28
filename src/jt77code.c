@@ -1530,10 +1530,11 @@ static void jt77_msg_finish(char *msg, const char *buf, int n)
     memcpy(msg, buf, (size_t)n);
 }
 
-/* Fortran I3.2 edit: width 3, at least 2 digits. */
+/* Fortran I3.2 edit: width 3, at least 2 digits. Scratch fits
+ *  any int so the format cannot truncate. */
 static void jt77_i3_2(char *dst, int v)
 {
-    char tmp[8];
+    char tmp[12];
 
     snprintf(tmp, sizeof(tmp), "%3.2d", v);
     memcpy(dst, tmp, 3);

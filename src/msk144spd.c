@@ -911,7 +911,7 @@ static void msk_decodeframe(wsjtx_msk144spd_t *s,
             }
         }
         if (*nsuccess == 0) {
-            char hbuf[5];
+            char hbuf[12];
             int hlen;
 
             *nsuccess = 3;

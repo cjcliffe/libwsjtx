@@ -323,6 +323,9 @@ void wsjtx_jt9demod_afc(wsjtx_jt9demod_t *d, wsjtx_complex_f *c3,
     float a3;
     int iter, j, i;
 
+    a[0] = 0.0f;
+    a[1] = 0.0f;
+    a[2] = 0.0f;
     c3a = (wsjtx_complex_f *)malloc((size_t)npts * sizeof(*c3a));
     c3w = (wsjtx_complex_f *)malloc((size_t)npts * sizeof(*c3w));
     if (c3a == NULL || c3w == NULL) {
@@ -330,9 +333,6 @@ void wsjtx_jt9demod_afc(wsjtx_jt9demod_t *d, wsjtx_complex_f *c3,
         free(c3w);
         return;
     }
-    a[0] = 0.0f;
-    a[1] = 0.0f;
-    a[2] = 0.0f;
     for (i = 0; i < npts; i++) {
         c3a[i] = c3[i];
         c3w[i] = c3[i];
@@ -545,7 +545,7 @@ int wsjtx_jt9demod_softsym(wsjtx_jt9demod_t *d,
     int nspsd = 16;
     int ndown = nsps8 / nspsd;
     float fsample = 1500.0f / ndown;
-    float a[3];
+    float a[3] = { 0.0f, 0.0f, 0.0f };
 
     wsjtx_jt9demod_downsam(d, id2, npts8, nsps8, newdat, nspsd,
         fpk, c2);
