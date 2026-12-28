@@ -13,13 +13,13 @@ else()
     set(WSJTX_STRICT_FLAGS -Wall -Wextra -Werror)
 endif()
 
-add_library(kissfft STATIC
+add_library(kissfft OBJECT
     external/kissfft/kiss_fft.c
     external/kissfft/kiss_fftr.c
 )
 target_include_directories(kissfft PUBLIC external/kissfft)
 
-add_library(rscode STATIC
+add_library(rscode OBJECT
     external/rscode/init_rs.c
     external/rscode/encode_rs.c
     external/rscode/decode_rs.c
@@ -32,7 +32,7 @@ if(MSVC)
     target_compile_options(rscode PRIVATE /wd4005 /wd4018)
 endif()
 
-add_library(qra STATIC
+add_library(qra OBJECT
     external/qra/q65.c
     external/qra/qracodes.c
     external/qra/qra15_65_64_irr_e23.c
@@ -132,3 +132,7 @@ if(WSJTX_BUILD_TESTS)
     add_subdirectory(tests)
     add_subdirectory(tools)
 endif()
+
+include(GNUInstallDirs)
+install(TARGETS wsjtx ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR})
+install(DIRECTORY include/wsjtx DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
