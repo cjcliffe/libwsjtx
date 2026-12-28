@@ -8,8 +8,8 @@ and report messages; encoders take messages and render audio.
     cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
     cmake --build build --config Release
 
-Link the `wsjtx` static library with its include dir, plus
-`kissfft`, `rscode`, `qra`, and `m` on Unix. Pass
+Link the `wsjtx` static library with its include dir;
+the vendored DSP objects fold into the archive. Pass
 `-DWSJTX_BUILD_TESTS=OFF` to skip the tests and tools.
 
 ## Concepts

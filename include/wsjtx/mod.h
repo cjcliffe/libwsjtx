@@ -24,7 +24,7 @@ void wsjtx_mod_free(wsjtx_mod_t *m);
 float wsjtx_mod_gfsk_pulse(float bt, float t);
 
 /** FT8 wave: BT 2.0, dummy edge symbols, eighth
- *  symbol ramps. Tones are nsym entries 0-3. Pass
+ *  symbol ramps. Tones are nsym entries 0-7. Pass
  *  cwave for complex output or wave for real;
  *  exactly one must be non-NULL. nwave samples
  *  are written, at most nsym * nsps. */
