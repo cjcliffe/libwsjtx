@@ -12,7 +12,11 @@
 /* Tolerances mirror the FT8 sync test: the oracle battery
  * renders through the same kissfft core as the port, so
  * spectral diffs stay at libm level; the sync ratios and
- * baseline fit amplify them as noted there. */
+ * baseline fit amplify them as noted there. The sync score
+ * needs extra room across compilers: MSVC shifts every
+ * score through the percentile base by about 6e-4 and
+ * scatters weak edge candidates up to 9.5e-3, while the
+ * candidate sets still match exactly. */
 #define SPEC_ABS 1.0f
 #define SPEC_REL 1e-2f
 #define SUM_ABS 5.0
@@ -20,7 +24,7 @@
 #define SB_ABS 1.0f
 #define SB_REL 1e-3f
 #define SYNC_ABS 2e-3f
-#define SYNC_REL 2e-3f
+#define SYNC_REL 2e-2f
 
 static int fails = 0;
 
