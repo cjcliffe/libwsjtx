@@ -53,6 +53,7 @@ int wsjtx_js8f_unpack_an50(uint64_t v, char *out,
 uint32_t wsjtx_js8f_pack_call(const char *s, int *portable);
 int wsjtx_js8f_unpack_call(uint32_t v, int portable,
     char *out, size_t cap);
+int wsjtx_js8f_is_basecall(const uint16_t *in, size_t n);
 
 /* Maidenhead grids. Pack yields 32767 when short; unpack
  * needs 5 bytes out. grid2deg needs 4 or more characters

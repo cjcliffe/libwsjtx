@@ -629,6 +629,25 @@ int wsjtx_js8f_unpack_call(uint32_t v, int portable,
     return (int)o;
 }
 
+int wsjtx_js8f_is_basecall(const uint16_t *in, size_t n)
+{
+    int i;
+
+    for (i = 0; i < NBASECALLS; i++) {
+        size_t k;
+
+        for (k = 0; k < n; k++) {
+            if (basecalls[i][k] == 0 ||
+                (uint16_t)(unsigned char)basecalls[i][k] !=
+                in[k])
+                break;
+        }
+        if (k == n && basecalls[i][k] == 0)
+            return 1;
+    }
+    return 0;
+}
+
 uint16_t wsjtx_js8f_pack_grid(const char *s)
 {
     char grid[8];
