@@ -115,6 +115,9 @@ add_library(wsjtx STATIC
     src/js8slot.c
     src/js8frame.c
     src/js8match.c
+    src/js8text.c
+    src/js8jscmap.c
+    src/js8jsclist.c
     src/mod.c
     src/msk144code.c
     src/msk144sync.c
@@ -133,6 +136,11 @@ if(UNIX)
 endif()
 
 target_compile_options(wsjtx PRIVATE ${WSJTX_STRICT_FLAGS})
+if(MSVC)
+    # The JSC word tables exceed the object section limit.
+    set_source_files_properties(src/js8jscmap.c
+        src/js8jsclist.c PROPERTIES COMPILE_OPTIONS "/bigobj")
+endif()
 
 if(WSJTX_BUILD_TESTS)
     enable_testing()
