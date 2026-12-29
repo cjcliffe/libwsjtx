@@ -132,6 +132,10 @@ quirky:
   unknown JT9 symbol length, out-of-range
   channel-bit counts, short input, and
   foreign modes.
+- Characters outside the 64-character JS8
+  wire alphabet read as '0' and i3bit keeps
+  its low 3 bits; upstream formats these
+  into unreadable fields.
 - OpenMP fan-out runs single-threaded in the
   same order.
 - Transforms move to the library FFT; the

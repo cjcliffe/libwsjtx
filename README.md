@@ -136,6 +136,14 @@ whole (`jttyrx`). Live capture and file output
 stay out. Try `tools/jttydecode <file.wav>` on a
 JTTY recording.
 
+### JS8
+
+The message layer is in place: 12-character packing,
+CRC-12, LDPC(174,87) encode, 79-tone assembly, and
+submode parameters for A, B, C, E, and I
+(`js8code`). Sync search, demodulation, slot
+orchestration, and the frame unpack stay out.
+
 ### Transmit
 
 Channel tones render to waveform: the Gaussian

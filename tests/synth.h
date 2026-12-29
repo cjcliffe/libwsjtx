@@ -250,4 +250,25 @@ void wsjtx_synth_msk40(const int *itone, int nframes,
     float f0, float snrdb, float xdt, uint32_t seed,
     int16_t *out);
 
+/** JS8 symbol count. Renders take nsubmode 0, 1, 2, 4, or
+ *  8 with caller-provided output of ntxdur * 12000
+ *  samples. */
+#define WSJTX_SYNTH_JS8NSYM 79
+
+/** Render one JS8 transmission from 79 channel tones,
+ *  values 0-7: abrupt phase-continuous 8-FSK at f0 Hz,
+ *  honest snrdb, starting at xdt past the submode start
+ *  delay with LCG noise from seed. snrdb at 90 or more
+ *  renders signal only at full scale, matching the
+ *  oracle simulator convention. */
+void wsjtx_synth_js8(const int *itone, int nsubmode, float f0,
+    float snrdb, float xdt, uint32_t seed, int16_t *out,
+    int nout);
+
+/** Two-signal JS8 mix: render each pair at half scale and
+ *  add. Each render gets its own noise realization. */
+void wsjtx_synth_js8mix(const int *itone1, int nsubmode, float f1,
+    float snr1, const int *itone2, float f2, float snr2,
+    uint32_t seed, int16_t *out, int nout);
+
 #endif

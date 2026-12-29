@@ -1300,3 +1300,102 @@ void wsjtx_synth_msk40(const int *itone, int nframes, float f0,
             out[k - 1] = (int16_t)synth_quant((float)(scale * v));
     }
 }
+
+static int synth_js8_params(int nsubmode, int *nsps, float *astart)
+{
+    switch (nsubmode) {
+    case 0:
+        *nsps = 1920;
+        *astart = 0.5f;
+        return 1;
+    case 1:
+        *nsps = 1200;
+        *astart = 0.2f;
+        return 1;
+    case 2:
+        *nsps = 600;
+        *astart = 0.1f;
+        return 1;
+    case 4:
+        *nsps = 3840;
+        *astart = 0.5f;
+        return 1;
+    case 8:
+        *nsps = 384;
+        *astart = 0.1f;
+        return 1;
+    default:
+        return 0;
+    }
+}
+
+void wsjtx_synth_js8(const int *itone, int nsubmode, float f0,
+    float snrdb, float xdt, uint32_t seed, int16_t *out, int nout)
+{
+    double dt = 1.0 / SYNTH_RATE;
+    double twopi = 8.0 * atan(1.0);
+    double phi = 0.0;
+    float sig = sqrtf(2.0f * 2500.0f / 6000.0f) *
+        powf(10.0f, 0.05f * snrdb);
+    double scale = SYNTH_RMS;
+    double baud;
+    float astart;
+    int nsps;
+    int n, i, k, isym;
+
+    if (!synth_js8_params(nsubmode, &nsps, &astart) || nout <= 0)
+        return;
+    baud = 12000.0 / nsps;
+    if (snrdb >= 90.0f) {
+        sig = 1.0f;
+        scale = 32767.0;
+    }
+    synth_lcg = seed;
+    k = (int)((xdt + astart) * SYNTH_RATE);
+    for (n = 0; n < nout; n++)
+        out[n] = 0;
+    for (i = 1; i <= WSJTX_SYNTH_JS8NSYM * nsps; i++) {
+        double freq, dphi;
+        float xphi, v;
+
+        isym = (i - 1) / nsps + 1;
+        if (isym > WSJTX_SYNTH_JS8NSYM)
+            break;
+        freq = f0 + itone[isym - 1] * baud;
+        dphi = twopi * freq * dt;
+        phi += dphi;
+        if (phi > twopi)
+            phi -= twopi;
+        xphi = (float)phi;
+        v = sig * sinf(xphi);
+        if (snrdb < 90.0f)
+            v += synth_noise();
+        k++;
+        if (k >= 1 && k <= nout)
+            out[k - 1] = (int16_t)synth_quant((float)(scale * v));
+    }
+}
+
+void wsjtx_synth_js8mix(const int *itone1, int nsubmode, float f1,
+    float snr1, const int *itone2, float f2, float snr2,
+    uint32_t seed, int16_t *out, int nout)
+{
+    int16_t *sa = (int16_t *)malloc((size_t)nout * sizeof(int16_t));
+    int16_t *sb = (int16_t *)malloc((size_t)nout * sizeof(int16_t));
+    int n;
+
+    if (sa == NULL || sb == NULL) {
+        memset(out, 0, (size_t)nout * sizeof(*out));
+        free(sa);
+        free(sb);
+        return;
+    }
+    wsjtx_synth_js8(itone1, nsubmode, f1, snr1, 0.0f, seed, sa,
+        nout);
+    wsjtx_synth_js8(itone2, nsubmode, f2, snr2, 0.0f,
+        seed ^ 0x9e3779b9u, sb, nout);
+    for (n = 0; n < nout; n++)
+        out[n] = (int16_t)(((int)sa[n] + (int)sb[n]) / 2);
+    free(sa);
+    free(sb);
+}
