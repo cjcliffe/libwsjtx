@@ -75,6 +75,8 @@ uint8_t wsjtx_js8f_unpack_cmd(uint8_t v, uint8_t *num);
 /* Directed command predicates. */
 int wsjtx_js8f_is_snr_cmd(const char *s);
 int wsjtx_js8f_is_cmd_allowed(const char *s);
+int wsjtx_js8f_cmd_id(const char *s, int *found);
+const char *wsjtx_js8f_cmd_str(int id);
 int wsjtx_js8f_is_cmd_buffered(const char *s);
 int wsjtx_js8f_cmd_checksum_size(const char *s);
 int wsjtx_js8f_is_cmd_autoreply(const char *s);

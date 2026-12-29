@@ -840,7 +840,7 @@ static const struct {
 #define NDIRECTED \
     (int)(sizeof(directed_cmds) / sizeof(directed_cmds[0]))
 
-static int cmd_id(const char *s, int *found)
+int wsjtx_js8f_cmd_id(const char *s, int *found)
 {
     int i;
 
@@ -854,7 +854,7 @@ static int cmd_id(const char *s, int *found)
     return 0;
 }
 
-static const char *cmd_str(int id)
+const char *wsjtx_js8f_cmd_str(int id)
 {
     int i;
 
@@ -868,7 +868,7 @@ static const char *cmd_str(int id)
 uint8_t wsjtx_js8f_pack_cmd(uint8_t cmd, uint8_t num,
     int *packed_num)
 {
-    const char *s = cmd_str(cmd);
+    const char *s = wsjtx_js8f_cmd_str(cmd);
 
     if (wsjtx_js8f_is_snr_cmd(s)) {
         *packed_num = 1;
@@ -918,7 +918,7 @@ static int in_set(const int8_t *set, int n, int id)
 
 int wsjtx_js8f_is_snr_cmd(const char *s)
 {
-    int found, id = cmd_id(s, &found);
+    int found, id = wsjtx_js8f_cmd_id(s, &found);
 
     return found &&
         in_set(snr_cmds, (int)sizeof(snr_cmds), id);
@@ -926,7 +926,7 @@ int wsjtx_js8f_is_snr_cmd(const char *s)
 
 int wsjtx_js8f_is_cmd_allowed(const char *s)
 {
-    int found, id = cmd_id(s, &found);
+    int found, id = wsjtx_js8f_cmd_id(s, &found);
 
     return found &&
         in_set(allowed_cmds, (int)sizeof(allowed_cmds), id);
@@ -934,7 +934,7 @@ int wsjtx_js8f_is_cmd_allowed(const char *s)
 
 int wsjtx_js8f_is_cmd_buffered(const char *s)
 {
-    int found, id = cmd_id(s, &found);
+    int found, id = wsjtx_js8f_cmd_id(s, &found);
     size_t i;
 
     if (!found)
@@ -949,7 +949,7 @@ int wsjtx_js8f_is_cmd_buffered(const char *s)
 
 int wsjtx_js8f_cmd_checksum_size(const char *s)
 {
-    int found, id = cmd_id(s, &found);
+    int found, id = wsjtx_js8f_cmd_id(s, &found);
     size_t i;
 
     if (!found)
@@ -964,7 +964,7 @@ int wsjtx_js8f_cmd_checksum_size(const char *s)
 
 int wsjtx_js8f_is_cmd_autoreply(const char *s)
 {
-    int found, id = cmd_id(s, &found);
+    int found, id = wsjtx_js8f_cmd_id(s, &found);
 
     return found &&
         in_set(autoreply_cmds, (int)sizeof(autoreply_cmds),
