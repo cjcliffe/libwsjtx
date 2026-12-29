@@ -176,7 +176,8 @@ int main(void)
         int k, compound = 9, valid;
         int iscomp, allowed;
 
-        for (k = 0; k < js8m_valid_vec[i].nin; k++) {
+        for (k = 0; k < js8m_valid_vec[i].nin && k < 24;
+            k++) {
             if (js8m_valid_vec[i].vin[k] >= 0x80)
                 break;
             ascii[k] =
