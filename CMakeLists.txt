@@ -117,6 +117,7 @@ add_library(wsjtx STATIC
     src/js8match.c
     src/js8text.c
     src/js8msg.c
+    src/js8framer.c
     src/js8jscmap.c
     src/js8jsclist.c
     src/mod.c
