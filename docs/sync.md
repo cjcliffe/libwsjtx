@@ -10,8 +10,10 @@ The classic modes port from the older WSJT-X
 tree. JTTY exists only on the beta line, so its
 oracle builds from the newest beta tag in a
 separate checkout while the older modes stay on
-their original tree. Transmit renders verify
-per mode against their own receive oracle.
+their original tree. JS8 ports from js8call
+v2.3.1, the WSJT-X derivative that carries
+the mode. Transmit renders verify per mode
+against their own receive oracle.
 
 Every ported file credits the upstream authors
 and names the upstream source file and release
@@ -58,6 +60,11 @@ names its tolerance:
 - The Q65 contest battery fixes the oracle
   clock so history purges and stamps
   reproduce.
+- JS8 sync pins candidates with measured
+  tolerances where the Costas ratio amplifies
+  rounding; narrow-band baseline fits check
+  only stable cells where the fit goes
+  ill-conditioned.
 
 ## Deterministic rules
 
@@ -136,6 +143,13 @@ quirky:
   wire alphabet read as '0' and i3bit keeps
   its low 3 bits; upstream formats these
   into unreadable fields.
+- The JS8 sync max lowers to a left-fold
+  cascade: NaN in the last arm poisons the
+  cell, elsewhere it drops. The lag peak
+  skips NaN and takes the first lag when
+  all lags read NaN, as upstream maxloc.
+- The shared index rank matches upstream
+  NaN ordering in its insertion pass.
 - OpenMP fan-out runs single-threaded in the
   same order.
 - Transforms move to the library FFT; the

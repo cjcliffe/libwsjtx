@@ -237,7 +237,9 @@ void wsjtx_q65sync_indexx(const float *arr, int n, int *indx)
                 indxt = indx[j - 1];
                 a = arr[indxt - 1];
                 i = j - 1;
-                while (i >= 1 && arr[indx[i - 1] - 1] > a) {
+                /* Upstream exits on .le.; only the negated
+                 * form matches its NaN ordering. */
+                while (i >= 1 && !(arr[indx[i - 1] - 1] <= a)) {
                     indx[i] = indx[i - 1];
                     i--;
                 }
