@@ -64,7 +64,9 @@ names its tolerance:
   tolerances where the Costas ratio amplifies
   rounding; narrow-band baseline fits check
   only stable cells where the fit goes
-  ill-conditioned.
+  ill-conditioned. The JS8 ordered-statistics
+  distance carries a small tolerance over its
+  reliability sum while bits stay exact.
 
 ## Deterministic rules
 
@@ -150,6 +152,9 @@ quirky:
   all lags read NaN, as upstream maxloc.
 - The shared index rank matches upstream
   NaN ordering in its insertion pass.
+- The JS8 ordered-statistics depth clamps to
+  order-0 below zero, where upstream leaves
+  its control vars uninitialized.
 - OpenMP fan-out runs single-threaded in the
   same order.
 - Transforms move to the library FFT; the
