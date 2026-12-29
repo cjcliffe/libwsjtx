@@ -288,7 +288,10 @@ int wsjtx_js8demod_setup(wsjtx_js8demod_t *d, int nsubmode)
         }
     }
 
-    /* Subtraction low-pass window, NSHIFT=0 path. */
+    /* Subtraction low-pass window, NSHIFT=0 path. Upstream
+     * allocates this buffer per call but fills it only
+     * once, so later calls filter with leftovers; the
+     * handle retains the once-computed filter instead. */
     {
         float fac = 1.0f / (float)d->nmax;
         float sum = 0.0f;
