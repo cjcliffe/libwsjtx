@@ -66,7 +66,11 @@ names its tolerance:
   only stable cells where the fit goes
   ill-conditioned. The JS8 ordered-statistics
   distance carries a small tolerance over its
-  reliability sum while bits stay exact.
+  reliability sum while bits stay exact. The
+  JS8 demod pins discrete outcomes exactly
+  with measured tolerances on distances, SNR,
+  and post-subtraction samples across FFT
+  implementations.
 
 ## Deterministic rules
 
@@ -155,6 +159,12 @@ quirky:
 - The JS8 ordered-statistics depth clamps to
   order-0 below zero, where upstream leaves
   its control vars uninitialized.
+- The JS8 frequency tweak tapers instead of
+  rotating: upstream leaves its weights
+  implicitly real, keeping only the cosine.
+- The JS8 reference phase for the end Costas
+  array advances from the beginning-array
+  phase, as upstream.
 - OpenMP fan-out runs single-threaded in the
   same order.
 - Transforms move to the library FFT; the
