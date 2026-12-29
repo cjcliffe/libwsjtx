@@ -372,7 +372,7 @@ int wsjtx_js8f_unpack_an50(uint64_t v, char *out,
     v /= 38;
     word[1] = alphanum[tmp];
     tmp = v % 39;
-    word[0] = tmp > 37 ? '?' : alphanum[tmp];
+    word[0] = alphanum[tmp];
     for (i = 0; i < 11; i++) {
         if (word[i] != ' ')
             out[o++] = word[i];
