@@ -113,6 +113,7 @@ add_library(wsjtx STATIC
     src/js8ldpc.c
     src/js8demod.c
     src/js8slot.c
+    src/js8frame.c
     src/mod.c
     src/msk144code.c
     src/msk144sync.c
