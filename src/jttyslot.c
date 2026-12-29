@@ -12,13 +12,15 @@
 #include <wsjtx/jttyslot.h>
 #include <wsjtx/mod.h>
 #include <wsjtx/jttysync.h>
+#include <wsjtx/jttyrx.h>
 
 /* Slot decode ported from WSJT-X lib/jtty/jtty_mdecode.f90
  * jtty_mdecode and jtty_mdecode_step, lib/jtty/rjtty_sub.f90
  * stepping, and lib/jtty/subtract_jtty.f90 with the kernel
  * render shared in wsjtx_mod. The surface and mixer caches
- * stay out as pure recomputation; live capture, the receive
- * context, and file output stay out with it. */
+ * stay out as pure recomputation. The streaming receive
+ * context ports lib/jtty/jtty_receive_context.f90; live
+ * capture and file output stay out with it. */
 
 #define JSLOT_MAXCAND 100
 #define JSLOT_NSYNC_SYM 13
@@ -150,6 +152,20 @@ struct wsjtx_jttyslot {
     wsjtx_fft_cc_t *sub_bwd;
     wsjtx_jttyslot_cb cb;
     void *cbctx;
+    int64_t rx_origin;
+    int rx_running;
+    int rx_nsps;
+    int64_t rx_grid;
+    int64_t rx_first;
+    int64_t rx_next;
+    int rx_retro_active;
+    int rx_retro_count;
+    int rx_retro_signal;
+    int rx_retro_step;
+    float rx_retro_f1[JSLOT_MAX_SUB];
+    double rx_retro_tsync[JSLOT_MAX_SUB];
+    int rx_retro_payload[JSLOT_MAX_SUB]
+        [WSJTX_JTTY_PAYLOAD_BITS];
 };
 
 static int jslot_nint(float x)
@@ -162,9 +178,11 @@ static int jslot_nint_d(double x)
     return x >= 0.0 ? (int)(x + 0.5) : (int)(x - 0.5);
 }
 
-static double jslot_sample_time(int index)
+static double jslot_sample_time(wsjtx_jttyslot_t *s,
+    int index)
 {
-    return (double)(index - 1) / 12000.0;
+    return (double)(s->rx_origin + (int64_t)(index - 1)) /
+        12000.0;
 }
 
 static int jslot_same_frame(float f1a, double ta, float f1b,
@@ -741,7 +759,7 @@ wsjtx_jttyslot_t *wsjtx_jttyslot_alloc(void)
     return s;
 }
 
-static void jslot_free_call(wsjtx_jttyslot_t *s)
+static void jslot_free_dsp(wsjtx_jttyslot_t *s)
 {
     wsjtx_jttysync_free(s->sync);
     wsjtx_jttydecode_free(s->dec);
@@ -753,7 +771,6 @@ static void jslot_free_call(wsjtx_jttyslot_t *s)
     free(s->spec);
     free(s->cfilt);
     free(s->cw);
-    free(s->updates);
     s->sync = NULL;
     s->dec = NULL;
     s->code = NULL;
@@ -764,6 +781,12 @@ static void jslot_free_call(wsjtx_jttyslot_t *s)
     s->spec = NULL;
     s->cfilt = NULL;
     s->cw = NULL;
+}
+
+static void jslot_free_call(wsjtx_jttyslot_t *s)
+{
+    jslot_free_dsp(s);
+    free(s->updates);
     s->updates = NULL;
 }
 
@@ -791,7 +814,7 @@ static int jslot_merge(wsjtx_jttyslot_t *s, int idx,
     if (!ok)
         return 0;
     s->ndecodes++;
-    tsync = jslot_sample_time(s->istart) + (double)xdt;
+    tsync = jslot_sample_time(s, s->istart) + (double)xdt;
     s->cand_tsync[idx] = tsync;
     snprintf(s->cand_decoded[idx], sizeof(s->cand_decoded[idx]),
         "%s", frame.decoded);
@@ -910,7 +933,7 @@ static void jslot_pick(void *ctx,
     int idx = s->ncand;
     int decoded_ok = 0;
 
-    s->cand_tsync[idx] = jslot_sample_time(s->istart) +
+    s->cand_tsync[idx] = jslot_sample_time(s, s->istart) +
         (double)cand->xdt;
     s->cand_decoded[idx][0] = '\0';
     if (s->ichan == 0) {
@@ -954,7 +977,7 @@ static void jslot_retry(wsjtx_jttyslot_t *s)
 
         if (f1 < s->fc - s->fwid || f1 > s->fc + s->fwid)
             continue;
-        back = jslot_sample_time(s->istart) -
+        back = jslot_sample_time(s, s->istart) -
             s->active[ir].tsync - (double)s->frame_period32;
         if (back < 0.0)
             back = -back;
@@ -962,7 +985,7 @@ static void jslot_retry(wsjtx_jttyslot_t *s)
             continue;
         xdt_retry = (float)(s->active[ir].tsync +
             (double)s->frame_period32 -
-            jslot_sample_time(s->istart));
+            jslot_sample_time(s, s->istart));
         if (xdt_retry < 0.0f)
             continue;
         if (s->ncand >= JSLOT_MAXCAND)
@@ -971,7 +994,7 @@ static void jslot_retry(wsjtx_jttyslot_t *s)
             int idx = s->ncand;
             int decoded_ok;
 
-            s->cand_tsync[idx] = jslot_sample_time(s->istart) +
+            s->cand_tsync[idx] = jslot_sample_time(s, s->istart) +
                 (double)xdt_retry;
             s->cand_decoded[idx][0] = '\0';
             decoded_ok = jslot_merge(s, idx, f1, xdt_retry,
@@ -1047,7 +1070,7 @@ static void jslot_mdecode(wsjtx_jttyslot_t *s, int istart,
     if (s->interferer_pending) {
         int full[JSLOT_NFRAME_SYM];
         float xdt = (float)(s->interferer_tsync -
-            jslot_sample_time(istart));
+            jslot_sample_time(s, istart));
         int i0 = jslot_nint(xdt * JSLOT_FSAMPLE);
 
         wsjtx_jttyfec_frame(s->interferer_payload, full);
@@ -1097,7 +1120,7 @@ static void jslot_step(wsjtx_jttyslot_t *s, int istart,
     int i;
     int k;
 
-    jslot_prune(s, jslot_sample_time(istart));
+    jslot_prune(s, jslot_sample_time(s, istart));
     s->interferer_pending = 0;
     jslot_mdecode(s, istart, istart0);
     n_local = s->nsubtracted;
@@ -1229,6 +1252,8 @@ int wsjtx_jttyslot_decode(wsjtx_jttyslot_t *s,
     s->interferer_pending = 0;
     s->nsubtracted = 0;
     s->n_ch0_ok = 0;
+    s->rx_origin = 0;
+    s->rx_running = 0;
     istart = 1;
     while (istart + nchunk - 1 <= npts) {
         jslot_step(s, istart, 1);
@@ -1236,4 +1261,351 @@ int wsjtx_jttyslot_decode(wsjtx_jttyslot_t *s,
         istart += s->nstep;
     }
     return 0;
+}
+
+wsjtx_jttyrx_t *wsjtx_jttyrx_alloc(void)
+{
+    return wsjtx_jttyslot_alloc();
+}
+
+void wsjtx_jttyrx_free(wsjtx_jttyrx_t *r)
+{
+    wsjtx_jttyslot_free(r);
+}
+
+static void jslot_rx_clear_retro(wsjtx_jttyslot_t *s)
+{
+    s->rx_retro_active = 0;
+    s->rx_retro_count = 0;
+    s->rx_retro_signal = 1;
+    s->rx_retro_step = 1;
+}
+
+static int jslot_rx_ensure(wsjtx_jttyslot_t *s, int nsps)
+{
+    int nframe = JSLOT_NFRAME_SYM * nsps;
+    int nchunk = nframe + nframe / 4;
+    int i;
+
+    if (s->sync != NULL && s->nsps == nsps)
+        return 0;
+    jslot_free_dsp(s);
+    s->nsps = nsps;
+    s->nss = nsps / 2;
+    s->nframe = nframe;
+    s->nchunk = nchunk;
+    s->n6 = nchunk / 2;
+    s->nstep = nframe / 4;
+    s->baud = JSLOT_FSAMPLE / (float)s->nss;
+    s->prune_period = (float)nframe / 12000.0f;
+    s->frame_period32 = (float)(nframe / 2) / 6000.0f;
+    s->nana = 1;
+    {
+        int exp = jslot_nint(logf((float)nchunk) / logf(2.0f) +
+            0.5f);
+
+        for (i = 0; i < exp; i++)
+            s->nana *= 2;
+    }
+    if (s->nana < 2)
+        s->nana = 2;
+    s->sync = wsjtx_jttysync_alloc(s->nsps, nchunk);
+    s->dec = wsjtx_jttydecode_alloc(s->nss, nchunk / 2);
+    s->code = wsjtx_jttycode_alloc();
+    s->cref = malloc(sizeof(*s->cref) *
+        (size_t)(JSLOT_NFRAME_SYM * s->nss));
+    s->camp = malloc(sizeof(*s->camp) * (size_t)s->nana);
+    s->spec = malloc(sizeof(*s->spec) * (size_t)s->nana);
+    s->cfilt = malloc(sizeof(*s->cfilt) * (size_t)s->nana);
+    s->cw = malloc(sizeof(*s->cw) * (size_t)s->nana);
+    s->sub_fwd = wsjtx_fft_cc_alloc(s->nana);
+    s->sub_bwd = wsjtx_fft_cc_alloc(s->nana);
+    if (s->sync == NULL || s->dec == NULL || s->code == NULL ||
+        s->cref == NULL || s->camp == NULL || s->spec == NULL ||
+        s->cfilt == NULL || s->cw == NULL ||
+        s->sub_fwd == NULL || s->sub_bwd == NULL) {
+        jslot_free_dsp(s);
+        return -1;
+    }
+    if (s->updates == NULL) {
+        s->upcap = JSLOT_MAX_ACTIVE;
+        s->updates = malloc(sizeof(*s->updates) *
+            (size_t)s->upcap);
+        if (s->updates == NULL)
+            return -1;
+    }
+    return 0;
+}
+
+void wsjtx_jttyrx_begin(wsjtx_jttyrx_t *r,
+    int64_t grid_origin, int64_t first_search, int nsps)
+{
+    int64_t step;
+    int64_t start;
+    int64_t rem;
+
+    if (r == NULL)
+        return;
+    wsjtx_jttyrx_end(r, WSJTX_JTTYSLOT_RECEPTION_ENDED);
+    if (nsps != 240 && nsps != 320 && nsps != 384 &&
+        nsps != 480)
+        return;
+    if (jslot_rx_ensure(r, nsps) != 0)
+        return;
+    step = (int64_t)(JSLOT_NFRAME_SYM * nsps / 4);
+    start = first_search > grid_origin ? first_search :
+        grid_origin;
+    rem = (grid_origin - start) % step;
+    start += (rem + step) % step;
+    r->rx_grid = grid_origin;
+    r->rx_first = start;
+    r->rx_next = start;
+    r->rx_nsps = nsps;
+    r->rx_running = 1;
+    r->nactive = 0;
+    r->nrecent = 0;
+    r->nalias = 0;
+    r->next_alias = 0;
+    r->next_id = 1;
+    r->ndecodes = 0;
+    jslot_rx_clear_retro(r);
+}
+
+int64_t wsjtx_jttyrx_next_search(const wsjtx_jttyrx_t *r)
+{
+    if (r == NULL)
+        return -1;
+    return r->rx_next;
+}
+
+int64_t wsjtx_jttyrx_next_required(const wsjtx_jttyrx_t *r)
+{
+    int64_t step;
+    int64_t need;
+
+    if (r == NULL)
+        return -1;
+    step = (int64_t)(JSLOT_NFRAME_SYM * r->rx_nsps / 4);
+    need = r->rx_next - (int64_t)JSLOT_MAX_RETRO * step;
+    return r->rx_first > need ? r->rx_first : need;
+}
+
+static void jslot_rx_arm_retro(wsjtx_jttyslot_t *s)
+{
+    int i;
+
+    s->rx_retro_active = 1;
+    s->rx_retro_count = s->nsubtracted;
+    s->rx_retro_signal = 1;
+    s->rx_retro_step = 1;
+    for (i = 0; i < s->nsubtracted; i++) {
+        s->rx_retro_f1[i] = s->subtracted[i].f1;
+        s->rx_retro_tsync[i] = s->subtracted[i].tsync;
+        memcpy(s->rx_retro_payload[i],
+            s->subtracted[i].payload,
+            sizeof(s->rx_retro_payload[i]));
+    }
+}
+
+int wsjtx_jttyrx_process(wsjtx_jttyrx_t *r,
+    const int16_t *pcm, int count, int64_t first_sample,
+    int64_t stop_sample, int max_steps, int nfa, int nfb,
+    float f0, float ftol)
+{
+    int nframe;
+    int nchunk;
+    int step;
+    int64_t limit;
+    int steps = 0;
+
+    if (r == NULL || pcm == NULL)
+        return -1;
+    if (!r->rx_running || count < 0)
+        return -1;
+    if (first_sample > wsjtx_jttyrx_next_required(r))
+        return -2;
+    if (max_steps <= 0 || count == 0)
+        return 0;
+    if (jslot_rx_ensure(r, r->rx_nsps) != 0)
+        return -1;
+    nframe = JSLOT_NFRAME_SYM * r->rx_nsps;
+    nchunk = nframe + nframe / 4;
+    step = nframe / 4;
+    limit = stop_sample < first_sample + (int64_t)count ?
+        stop_sample : first_sample + (int64_t)count;
+    r->rx_origin = first_sample;
+    r->nfa = nfa;
+    r->nfb = nfb;
+    r->f0 = f0;
+    r->ftol = ftol;
+    r->smin = 4.6f;
+    r->pcm = pcm;
+    r->npts = count;
+    while (steps < max_steps) {
+        int performed = 0;
+
+        while (r->rx_retro_active && !performed) {
+            int signal = r->rx_retro_signal;
+            int retro_step = r->rx_retro_step;
+            int64_t search;
+            int index;
+
+            if (signal > r->rx_retro_count) {
+                jslot_rx_clear_retro(r);
+                r->rx_next += (int64_t)step;
+                break;
+            }
+            r->rx_retro_step = retro_step + 1;
+            if (retro_step > JSLOT_MAX_RETRO) {
+                r->rx_retro_signal = signal + 1;
+                r->rx_retro_step = 1;
+                continue;
+            }
+            search = r->rx_next -
+                (int64_t)retro_step * (int64_t)step;
+            if (search < r->rx_first)
+                continue;
+            index = (int)(search - first_sample) + 1;
+            if (index < 1 || index + nchunk - 1 > count)
+                return -2;
+            r->interferer_pending = 1;
+            r->interferer_f1 = r->rx_retro_f1[signal - 1];
+            r->interferer_tsync =
+                r->rx_retro_tsync[signal - 1];
+            memcpy(r->interferer_payload,
+                r->rx_retro_payload[signal - 1],
+                sizeof(r->interferer_payload));
+            jslot_mdecode(r, index, 0);
+            steps++;
+            performed = 1;
+        }
+        if (performed)
+            continue;
+        if (r->rx_next + (int64_t)nchunk > limit)
+            break;
+        {
+            int index = (int)(r->rx_next - first_sample) + 1;
+
+            jslot_prune(r, jslot_sample_time(r, index));
+            r->interferer_pending = 0;
+            jslot_mdecode(r, index, 0);
+            steps++;
+            if (r->nsubtracted > 0)
+                jslot_rx_arm_retro(r);
+            else
+                r->rx_next += (int64_t)step;
+        }
+    }
+    return steps;
+}
+
+int wsjtx_jttyrx_process_final(wsjtx_jttyrx_t *r,
+    const int16_t *pcm, int count, int64_t first_sample,
+    int64_t stop_sample, int max_steps, int nfa, int nfb,
+    float f0, float ftol)
+{
+    int nframe;
+    int nchunk;
+    int64_t step;
+    int64_t last;
+    int64_t num;
+    int64_t final_search;
+    int64_t window_end;
+    int64_t npad;
+    int64_t ncopy;
+    int16_t *padded;
+    int rc;
+    int64_t i;
+
+    if (r == NULL || pcm == NULL)
+        return -1;
+    if (!r->rx_running || count < 0)
+        return -1;
+    nframe = JSLOT_NFRAME_SYM * r->rx_nsps;
+    nchunk = nframe + nframe / 4;
+    step = (int64_t)nframe / 4;
+    last = stop_sample < first_sample + (int64_t)count ?
+        stop_sample : first_sample + (int64_t)count;
+    num = last - (int64_t)nchunk + 1 - r->rx_first;
+    if (num < 0)
+        num = 0;
+    final_search = r->rx_first +
+        step * ((num + step - 1) / step);
+    window_end = final_search + nchunk;
+    if (last - final_search < nframe / 2)
+        window_end = last;
+    npad = window_end - first_sample;
+    if (npad < 0)
+        npad = 0;
+    padded = calloc((size_t)(npad > 0 ? npad : 1),
+        sizeof(*padded));
+    if (padded == NULL)
+        return -1;
+    ncopy = last - first_sample;
+    if (ncopy > count)
+        ncopy = count;
+    for (i = 0; i < ncopy; i++)
+        padded[i] = pcm[i];
+    rc = wsjtx_jttyrx_process(r, padded, (int)npad,
+        first_sample, window_end, max_steps, nfa, nfb, f0,
+        ftol);
+    free(padded);
+    return rc;
+}
+
+void wsjtx_jttyrx_end(wsjtx_jttyrx_t *r, int reason)
+{
+    int i;
+    int terminal;
+
+    if (r == NULL || !r->rx_running)
+        return;
+    terminal = reason == WSJTX_JTTYSLOT_EXPIRED ?
+        WSJTX_JTTYSLOT_EXPIRED :
+        WSJTX_JTTYSLOT_RECEPTION_ENDED;
+    for (i = 0; i < r->nactive; i++)
+        jslot_queue_update(r, &r->active[i], 0, terminal);
+    jslot_reset_search(r);
+    jslot_rx_clear_retro(r);
+    r->rx_running = 0;
+}
+
+int wsjtx_jttyrx_take(wsjtx_jttyrx_t *r, int capacity,
+    char *text, int64_t *ids, float *freqs, double *starts,
+    double *latest, int *terminals, int *snrs)
+{
+    int n;
+    int i;
+
+    if (r == NULL || capacity <= 0)
+        return 0;
+    if (text == NULL || ids == NULL || freqs == NULL ||
+        starts == NULL || latest == NULL ||
+        terminals == NULL || snrs == NULL)
+        return 0;
+    if (r->updates == NULL || r->upcap <= 0)
+        return 0;
+    n = capacity < r->npending ? capacity : r->npending;
+    for (i = 0; i < n; i++) {
+        jslot_update_t *u =
+            &r->updates[(r->pending_first + i) % r->upcap];
+        char line[81];
+        size_t len;
+
+        jslot_display_text(u->decoded, line);
+        len = strlen(line);
+        memcpy(text + i * 80, line, len);
+        memset(text + i * 80 + len, ' ', 80 - len);
+        ids[i] = u->id;
+        freqs[i] = u->f1;
+        starts[i] = u->start_tsync;
+        latest[i] = u->latest_tsync;
+        terminals[i] = u->terminal;
+        snrs[i] = jslot_nint(u->snr);
+    }
+    r->pending_first = (r->pending_first + n) % r->upcap;
+    r->npending -= n;
+    if (r->npending == 0)
+        r->pending_first = 0;
+    return n;
 }

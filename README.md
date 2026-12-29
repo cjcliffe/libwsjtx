@@ -129,9 +129,12 @@ demodulation, frame decode with the re-encoded SNR,
 and slot orchestration with subtraction, retro
 re-sweeps, message assembly, and alias rejection
 (`jttycode`, `jttyfec`, `jttysync`, `jttydemod`,
-`jttydecode`, `jttyslot`). Live capture, the receive
-context, and file output stay out. Try
-`tools/jttydecode <file.wav>` on a JTTY recording.
+`jttydecode`, `jttyslot`). The streaming receive
+context keeps assemblies across feed calls so
+transmissions spanning feed boundaries decode
+whole (`jttyrx`). Live capture and file output
+stay out. Try `tools/jttydecode <file.wav>` on a
+JTTY recording.
 
 ### Transmit
 

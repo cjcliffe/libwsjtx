@@ -7,7 +7,7 @@
 /** JT9 slot decode: sync search with the dual-queue
  *  candidate loop, acceptance gates, and the decode
  *  callback. Single-shot disk path. File output stays
- *  out; the wideband submodes follow as a later unit. */
+ *  out. Nonzero nsubmode runs the wideband path. */
 
 /** Downsampled block length behind the front end. */
 #define WSJTX_JT9SLOT_NPTS8 74736

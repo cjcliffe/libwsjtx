@@ -162,7 +162,7 @@ sync plus 46 data from 34 payload bits and a
 12-bit CRC) stream continuously as text is
 typed instead of fixed transmit/receive periods.
 Library: `jttycode`, `jttyfec`, `jttysync`,
-`jttydemod`, `jttydecode`, `jttyslot`.
+`jttydemod`, `jttydecode`, `jttyslot`, `jttyrx`.
 
 The WSJT team offered JTTY in 2026 as a
 replacement for RTTY, first in the WSJT-X 3.2

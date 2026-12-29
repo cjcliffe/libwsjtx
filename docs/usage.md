@@ -49,6 +49,7 @@ one capture, read messages from the callback.
 | MSK144 | `msk144slot_decode` | `MSK144SLOT_NZ` int16 blocks |
 | WSPR | `wsprsync_condition` then `wsprslot_decode` | `WSPR_NFFT2` complex |
 | JTTY | `jttyslot_decode` | int16 capture |
+| JTTY streaming | `jttyrx_begin`/`process`/`take` | int16 feeds |
 | Echo | `echodecode_run` | `ECHODECODE_N` int16 |
 
 Notes:
@@ -64,6 +65,12 @@ Notes:
 - EchoCall rides a parameter block in the first
   samples; `echocode_save` writes it and the
   decoder reads it back.
+- JTTY streaming keeps assemblies across feeds:
+  `begin` a reception, `process` each retained
+  buffer from `next_required`, `take` updates
+  after each call, and `end` at the stream end.
+  Sample numbers are absolute with the first
+  stream sample at 1.
 - The `tools/` decoders show the full flow per
   mode, including WAV input and resampling. The
   WAV reader itself ships with the tests, not the

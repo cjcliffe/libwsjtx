@@ -12,10 +12,12 @@
  *  receive context, and file output stay out. */
 
 /** Message update kinds, growing through
- *  terminal. */
+ *  terminal. Reception-ended flushes open
+ *  assemblies when the stream ends. */
 #define WSJTX_JTTYSLOT_GROWING 0
 #define WSJTX_JTTYSLOT_COMPLETE 1
 #define WSJTX_JTTYSLOT_EXPIRED 2
+#define WSJTX_JTTYSLOT_RECEPTION_ENDED 3
 
 /** Decode callback. Mirrors the upstream update
  *  queue: message_id counts from 1 per decode

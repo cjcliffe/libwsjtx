@@ -95,6 +95,13 @@ state becomes explicit arguments or workspace
 state; the caller provides buffers and the
 signal path performs no allocation.
 
+The JTTY streaming context numbers messages
+per workspace from 1; upstream numbers them
+from a process-wide counter. The unused
+upstream session id stays out, and take
+renders the same display layout as the slot
+callback text.
+
 Behavior the port pins even where upstream is
 quirky:
 
@@ -180,7 +187,8 @@ Tones render through the shared painters:
 
 ## Staying out
 
-Single-shot disk paths only: live capture,
+Single-shot disk paths only, plus the JTTY
+streaming receive context: live capture,
 live early-decode stages, shared-memory and
 single-decode search paths, GUIs, rig
 control, CAT/PTT, TX timing, audio output,
