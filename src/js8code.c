@@ -178,27 +178,25 @@ void wsjtx_js8code_free(wsjtx_js8code_t *f)
     free(f);
 }
 
-/* Bit-serial CRC-12 division, poly 0xC06, over 11 bytes plus the
- * 12 zero bits the upstream augmented CRC appends. */
+/* Bit-serial CRC-12 division, poly 0xC06: each input bit
+ * shifts in at the bottom, matching upstream
+ * boost::augmented_crc over the 11 input bytes. That routine
+ * takes its augmentation from the caller input, so no zero
+ * bits are appended here. */
 static int crc12_rem(const unsigned char *data)
 {
     unsigned rem = 0;
     int i, b;
 
     for (i = 0; i < 11; i++) {
-        rem ^= (unsigned)data[i] << 4;
-        for (b = 0; b < 8; b++) {
-            if (rem & 0x800u)
-                rem = ((rem << 1) ^ JS8_CRC_POLY) & 0xFFFu;
-            else
-                rem = (rem << 1) & 0xFFFu;
+        for (b = 7; b >= 0; b--) {
+            unsigned bit = ((unsigned)data[i] >> b) & 1u;
+            unsigned out = (rem >> 11) & 1u;
+
+            rem = ((rem << 1) | bit) & 0xFFFu;
+            if (out)
+                rem ^= JS8_CRC_POLY;
         }
-    }
-    for (b = 0; b < 12; b++) {
-        if (rem & 0x800u)
-            rem = ((rem << 1) ^ JS8_CRC_POLY) & 0xFFFu;
-        else
-            rem = (rem << 1) & 0xFFFu;
     }
     return (int)rem;
 }

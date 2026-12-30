@@ -82,25 +82,23 @@ static int alpha_index(char c)
     return p == NULL ? -1 : (int)(p - wire_alpha);
 }
 
+/* Raw CRC-12 remainder over the 11 input bytes, bits
+ * shifted in at the bottom like upstream
+ * boost::augmented_crc, which appends no zero bits. */
 static int crc12_rem(const unsigned char *data)
 {
     unsigned rem = 0;
     int i, b;
 
     for (i = 0; i < 11; i++) {
-        rem ^= (unsigned)data[i] << 4;
-        for (b = 0; b < 8; b++) {
-            if (rem & 0x800u)
-                rem = ((rem << 1) ^ JS8TX_CRC_POLY) & 0xFFFu;
-            else
-                rem = (rem << 1) & 0xFFFu;
+        for (b = 7; b >= 0; b--) {
+            unsigned bit = ((unsigned)data[i] >> b) & 1u;
+            unsigned out = (rem >> 11) & 1u;
+
+            rem = ((rem << 1) | bit) & 0xFFFu;
+            if (out)
+                rem ^= JS8TX_CRC_POLY;
         }
-    }
-    for (b = 0; b < 12; b++) {
-        if (rem & 0x800u)
-            rem = ((rem << 1) ^ JS8TX_CRC_POLY) & 0xFFFu;
-        else
-            rem = (rem << 1) & 0xFFFu;
     }
     return (int)rem;
 }

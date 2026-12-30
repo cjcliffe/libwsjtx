@@ -116,9 +116,9 @@ void wsjtx_msk144code_free(wsjtx_msk144code_t *f)
     free(f);
 }
 
-/* Bit-serial CRC-13 division, poly 0x15D7, over 96 bits,
- * matching the Boost augmented CRC the encoder calls.
- * The trailing zero field carries the augmentation. */
+/* Bit-serial CRC-13 division, poly 0x15D7, over 96 bits:
+ * 77 message bits plus 19 zero pad bits, matching the raw
+ * remainder upstream computes over the same padded input. */
 static int msk_crc13(const int *bits)
 {
     unsigned rem = 0;
