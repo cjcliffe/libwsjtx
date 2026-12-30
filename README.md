@@ -138,11 +138,23 @@ JTTY recording.
 
 ### JS8
 
-The message layer is in place: 12-character packing,
-CRC-12, LDPC(174,87) encode, 79-tone assembly, and
-submode parameters for A, B, C, E, and I
-(`js8code`). Sync search, demodulation, slot
-orchestration, and the frame unpack stay out.
+Full slots decode end to end for submodes A, B, C,
+E, and I: message layer, sync search, LDPC decode
+with the ordered-statistics fallback, per-candidate
+demodulation, subtraction, and slot orchestration
+(`js8code`, `js8sync`, `js8ldpc`, `js8demod`,
+`js8slot`). The Varicode text layer packs typed
+text into frames: field codecs, directed and data
+frame dispatch, huffman and word compression,
+callsign matching, and transmit framing
+(`js8frame`, `js8match`, `js8text`, `js8msg`,
+`js8framer`). Transmit runs from text to waveform
+through the tone encoder and 8-FSK modulator
+(`js8tx`); a loopback test proves frames
+round-trip through the slot decoder. The
+shared-memory live path and the JS8Call
+application layer (inbox, relaying, network API)
+stay out.
 
 ### Transmit
 

@@ -121,6 +121,27 @@ contest-style rapid exchanges with the same
 K9AN and K1JT released FT4 in 2019 as the
 contest-oriented sibling of FT8.
 
+## JS8
+
+Keyboard-to-keyboard conversation on FT8-style
+eight-tone FSK. Seventy-nine symbols (58 data
+plus 21 sync) carry 12-character frames under an
+LDPC (174,87) code with CRC-12; submodes A, B,
+C, E, and I span symbol rates for varying
+conditions. A Varicode text layer with directed,
+heartbeat, compound, and data frames, huffman
+and word compression, and callsign matching
+turns typed text into frame sequences. Library:
+`js8code`, `js8demod`, `js8frame`, `js8framer`,
+`js8ldpc`, `js8match`, `js8msg`, `js8slot`,
+`js8sync`, `js8text`, `js8tx`.
+
+Jordan Sherer KN4CRD proposed the mode in 2017
+as long-form QSOs on the FT8 protocol and
+released JS8Call in 2018, combining FT8's
+weak-signal robustness with a messaging and
+network protocol layer.
+
 ## FST4 and FST4W
 
 Four-tone Gaussian FSK for LF and MF. Frames of
@@ -180,6 +201,9 @@ coding.
 - Bill Somerville G4WJS (SK): core developer
   from 2013 to 2021; user interface and release
   engineering.
+- Jordan Sherer KN4CRD: created JS8Call,
+  adding keyboard chat and a messaging layer to
+  FT8-style modulation.
 - An international volunteer team continues
   development, including Nico Palermo IV3NWV,
   Uwe Risse DG2YCB, and Brian Moran N9ADG.
@@ -192,4 +216,5 @@ coding.
 - [Q65 quick-start guide](https://www.dxzone.com/qtc/wp-content/uploads/2021/02/Q65_Quick_Start2.pdf)
 - [MSK144 background](https://coheraradio.com/signals/msk144)
 - [JTTY introduction](https://machamradio.com/blog/2026/12/02/wsjt-x-adds-jtty-a-new-keyboard-mode-for-rtty-style-contesting/)
+- [JS8Call user guide](https://js8call.com/JS8Call-improved/d6/d14/md_docs_2user__guide_2JS8Call__User__Guide.html)
 - [WSJT software history](https://en.wikipedia.org/wiki/WSJT_(Amateur_radio_software))
