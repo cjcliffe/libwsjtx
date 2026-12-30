@@ -625,17 +625,21 @@ void wsjtx_js8demod_decode(wsjtx_js8demod_t *d, float *dd0,
         }
     }
 
-    /* Upstream leaves w and wstep implicitly real, so
-     * the complex assignment keeps only the cosine and
-     * the tweak tapers instead of rotating. */
+    /* The Fortran leaves w and wstep implicitly
+     * real, truncating the rotation into a taper; the
+     * live C++ path rotates, so rotate here too. */
     {
         float dphi = -delfbest * (twopi / d->fs2);
-        float wstep = cosf(dphi);
-        float w = 1.0f;
+        wsjtx_complex_f wstep;
+        wsjtx_complex_f w;
 
+        wstep.re = cosf(dphi);
+        wstep.im = sinf(dphi);
+        w.re = 1.0f;
+        w.im = 0.0f;
         for (i1 = 1; i1 <= JS8D_NP2DEC; i1++) {
-            w *= wstep;
-            d->cd0[i1] = wsjtx_cscale(d->cd0[i1], w);
+            w = wsjtx_cmul(w, wstep);
+            d->cd0[i1] = wsjtx_cmul(d->cd0[i1], w);
         }
     }
 
