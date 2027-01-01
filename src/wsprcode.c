@@ -609,9 +609,14 @@ int wspr_unpackgrid(int32_t ngrid, char *grid)
 
 int wspr_unpackpfx(int32_t nprefix, char *call)
 {
-    char nc, pfx[4] = { '\0' }, tmpcall[7];
+    char pfx[4] = { '\0' }, tmpcall[7];
     int i;
     int32_t n;
+    /* Explicitly signed: plain char is unsigned on ARM, which
+     * turns the range checks below into tautologies. Narrowing
+     * here matches upstream, whose vectors pin the wrapped
+     * result for out-of-range add-on values. */
+    signed char nc;
 
     wspr_copy(tmpcall, sizeof(tmpcall), call);
     if (nprefix < 60000) {
@@ -619,7 +624,7 @@ int wspr_unpackpfx(int32_t nprefix, char *call)
 
         n = nprefix;
         for (i = 2; i >= 0; i--) {
-            nc = (char)(n % 37);
+            nc = (signed char)(n % 37);
             if (nc >= 0 && nc <= 9)
                 pfx[i] = (char)(nc + 48);
             else if (nc >= 10 && nc <= 35)
@@ -633,7 +638,7 @@ int wspr_unpackpfx(int32_t nprefix, char *call)
         wspr_append(call, 13, "/", 1);
         wspr_append(call, 13, tmpcall, strlen(tmpcall));
     } else {
-        nc = (char)(nprefix - 60000);
+        nc = (signed char)(nprefix - 60000);
         if (nc >= 0 && nc <= 9) {
             pfx[0] = (char)(nc + 48);
             wspr_copy(call, 13, tmpcall);

@@ -128,7 +128,7 @@ void wsjtx_jt9sync_search(const float *ss, int nzhsym,
         savg[i] = 0.0f;
     }
     for (i = ia; i <= ib; i++) {
-        float xmed, sbase, sq0, smax = 0.0f;
+        float xmed, sbase, smax = 0.0f;
         int lag;
 
         for (j = 0; j < nzhsym; j++)
@@ -141,22 +141,16 @@ void wsjtx_jt9sync_search(const float *ss, int nzhsym,
                 ss1[j] = 3.0f;
         }
         sbase = wsjtx_jt65sync_pctile(ss1, nzhsym, 45);
-        sq0 = 0.0f;
-        for (j = 0; j < nzhsym; j++) {
+        for (j = 0; j < nzhsym; j++)
             ss1[j] -= sbase;
-            sq0 += ss1[j] * ss1[j];
-        }
         for (lag = lag1; lag <= lag2; lag++) {
-            float sum1 = 0.0f, sq2 = sq0;
-            int nsum = nzhsym, k;
+            float sum1 = 0.0f;
+            int k;
 
             for (j = 0; j < WSJTX_JT9SYNC_NSYNC; j++) {
                 k = jt9_ii2[j] + lag;
-                if (k >= 0 && k < nzhsym) {
+                if (k >= 0 && k < nzhsym)
                     sum1 += ss1[k];
-                    sq2 -= ss1[k] * ss1[k];
-                    nsum--;
-                }
             }
             if (sum1 > smax) {
                 smax = sum1;

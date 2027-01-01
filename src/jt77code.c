@@ -2278,7 +2278,7 @@ cqcheck:
 /* Fortran Z6 edit: blanks ignored, hex digits, no sign. */
 static int jt77_read_z6(const char *s, int *v)
 {
-    int i, ndig = 0, val = 0;
+    int i, val = 0;
 
     for (i = 0; i < 6; i++) {
         char ch = s[i];
@@ -2293,7 +2293,6 @@ static int jt77_read_z6(const char *s, int *v)
             val = 16 * val + (ch - 'A' + 10);
         else
             return 0;
-        ndig++;
     }
     *v = val;
     return 1;

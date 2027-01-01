@@ -141,6 +141,10 @@ quirky:
 - The FST4 weak-signal retry accepts only
   against seen calls; the AP path, near gate,
   and candidate reorder stay off there.
+- WSPR suffix unpacking narrows the add-on
+  value through signed char, as upstream;
+  out-of-range values wrap and the suite pins
+  the wrapped result.
 - Upstream stops on bad input return errors:
   unknown JT9 symbol length, out-of-range
   channel-bit counts, short input, and

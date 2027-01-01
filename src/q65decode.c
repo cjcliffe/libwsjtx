@@ -2,8 +2,12 @@
  * SPDX-License-Identifier: GPL-2.0+ */
 
 /* q65.h declares a static helper this file never defines, a
- * case GCC reports at end of translation unit. */
-#ifdef __GNUC__
+ * case GCC reports at end of translation unit. Clang needs its
+ * own spelling: it also warns on the bare prototype, which the
+ * GCC spelling does not cover. */
+#ifdef __clang__
+#pragma clang diagnostic ignored "-Wunused-function"
+#elif defined(__GNUC__)
 #pragma GCC diagnostic ignored "-Wunused-function"
 #endif
 #include "namespace.h"
