@@ -47,7 +47,7 @@ else()
     target_compile_options(qra PRIVATE -include ${CMAKE_CURRENT_SOURCE_DIR}/external/qra/namespace.h)
 endif()
 
-add_library(wsjtx STATIC
+add_library(wsjtx
     src/version.c
     src/fft.c
     src/window.c
@@ -145,6 +145,17 @@ if(MSVC)
     set_source_files_properties(src/js8jscmap.c
         src/js8jsclist.c PROPERTIES COMPILE_OPTIONS "/bigobj")
 endif()
+if(BUILD_SHARED_LIBS)
+    # The vendored objects join the shared link, so they need
+    # position-independent code too.
+    set_target_properties(kissfft rscode qra PROPERTIES
+        POSITION_INDEPENDENT_CODE ON)
+endif()
+if(BUILD_SHARED_LIBS AND MSVC)
+    # No export annotations in the headers; export everything,
+    # matching the Unix default visibility.
+    set_target_properties(wsjtx PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
+endif()
 
 if(WSJTX_BUILD_TESTS)
     enable_testing()
@@ -153,5 +164,8 @@ if(WSJTX_BUILD_TESTS)
 endif()
 
 include(GNUInstallDirs)
-install(TARGETS wsjtx ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR})
+install(TARGETS wsjtx
+    ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}
+    LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
+    RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 install(DIRECTORY include/wsjtx DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
